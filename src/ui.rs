@@ -431,6 +431,10 @@ pub const HOME_HTML: &str = r##"<!DOCTYPE html>
         </div>
         <div id="enc-cache-info" class="mono" style="font-size:11px;color:var(--muted);">0 files · 0.0 MB (static JS/CSS/3D models only · dynamic routes bypassed)</div>
       </div>
+      <div class="peer-card" style="border-color:rgba(56,189,248,0.42);">
+        <div class="mono" style="font-size:11px;font-weight:800;color:#38bdf8;">🔌 AUTO-DETECTED ESP32-S3 HARDWARE (LAN UDP 14299)</div>
+        <div id="lan-esp32-list" class="mono" style="font-size:11px;color:var(--muted);">Listening passively for BifrostNode.h beacons on LAN...</div>
+      </div>
       <div id="peers-list" style="display:flex; flex-direction:column; gap:10px;"></div>
     </aside>
   </div>
@@ -1538,6 +1542,32 @@ async function refreshPeers() {
     if (cacheEl && typeof d.cache_files === 'number') {
       const mb = ((d.cache_bytes || 0) / (1024 * 1024)).toFixed(2);
       cacheEl.textContent = `${d.cache_files} encrypted files · ${mb} MB (static JS/CSS/3D twins · <15 ms reload)`;
+    }
+    const lanEl = document.getElementById('lan-esp32-list');
+    const lanDevs = d.lan_devices || [];
+    if (lanEl) {
+      const peerList = d.peers || [];
+      if (!lanDevs.length) {
+        lanEl.innerHTML = 'Listening passively on UDP 14299 — flash any ESP32-S3 with <code>BifrostNode.h</code> to auto-detect.';
+      } else {
+        lanEl.innerHTML = lanDevs.map(dev => {
+          const slug = dev.name.toLowerCase().replace(/[^a-z0-9-]+/g, '-');
+          const bridged = peerList.find(p => (p.alias || '').toLowerCase().includes(slug));
+          const tempTxt = typeof dev.temp_c === 'number' ? `${dev.temp_c.toFixed(1)}°C` : '—';
+          const camBadge = dev.has_camera ? ' · 📷 CAM' : '';
+          const actionBtn = bridged
+            ? `<button class="btn-sm mono" onclick="window.location.href='bifrost://${bridged.hash}/'">🟢 OPEN BIFROST →</button>`
+            : `<span style="font-size:10px;color:#fde68a;">Waiting for local Reticulum edge bridge...</span>`;
+          return `<div style="display:flex;flex-direction:column;gap:5px;padding:8px;margin-top:6px;border-radius:8px;background:rgba(2,8,5,0.85);border:1px solid rgba(56,189,248,0.28);">
+            <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;">
+              <strong style="color:#fff;">⚡ ${escHtml(dev.name)}</strong>
+              <span style="font-size:10px;color:#7dd3fc;">${escHtml(dev.board)}${camBadge}</span>
+            </div>
+            <div style="font-size:10px;color:var(--muted);">LAN ${escHtml(dev.ip)}:${dev.port} · ${dev.rssi} dBm · ${tempTxt} · MAC ${escHtml(dev.mac)}</div>
+            <div>${actionBtn}</div>
+          </div>`;
+        }).join('');
+      }
     }
     const peers = d.peers || [];
     latestPeers = peers;

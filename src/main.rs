@@ -13,6 +13,7 @@ mod cache;
 mod contacts;
 mod dpp;
 mod ghost_tools;
+mod lan_scout;
 mod pairing;
 mod sandbox;
 mod ui;
@@ -116,6 +117,7 @@ struct Bookmark {
 #[derive(Clone)]
 struct MeshCtx {
     client: Arc<CitadelRnsClient>,
+    lan_scout: lan_scout::LanScout,
     listen_label: Option<String>,
     allow_label: Vec<String>,
     llm_hash: Option<String>,
@@ -720,6 +722,7 @@ fn spawn_mesh_handler(
                         .map(|p| p.hash.clone())
                 });
                 let relays = client.configured_peers().await;
+                let lan_devices = ctx.lan_scout.list_active();
                 let cstats = cache::stats();
                 let payload = serde_json::json!({
                     "ok": true,
@@ -731,6 +734,7 @@ fn spawn_mesh_handler(
                     "ifac_fingerprint": client.ifac_fingerprint(),
                     "identity": client.identity_name(),
                     "rns_listen": ctx.listen_label,
+                    "lan_devices": lan_devices,
                     "relays": relays,
                     "allow_hashes": ctx.allow_label,
                     "llm_hash": detected_llm,
@@ -1431,8 +1435,11 @@ fn main() -> Result<()> {
 
     let mut web_context = WebContext::default();
 
+    let lan_scout = lan_scout::LanScout::start(&rt);
+
     let mesh_ctx = MeshCtx {
         client: Arc::clone(&rns_client),
+        lan_scout,
         listen_label: rns_listen_opt.clone(),
         allow_label: args.allow_hashes.clone(),
         llm_hash: args.llm_hash.clone(),
