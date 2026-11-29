@@ -249,8 +249,7 @@ pub const HOME_HTML: &str = r##"<!DOCTYPE html>
   .ghost-dock {
     display: inline-flex; align-items: center; justify-content: center; flex-wrap: wrap; gap: 6px;
     padding: 8px 12px; border-radius: 20px;
-    background: rgba(9, 19, 14, 0.86); border: 1px solid rgba(148, 198, 168, 0.22);
-    backdrop-filter: blur(14px);
+    background: rgba(7, 16, 12, 0.94); border: 1px solid rgba(148, 198, 168, 0.22);
     box-shadow: 0 14px 36px rgba(0, 0, 0, 0.52), inset 0 1px 0 rgba(255, 255, 255, 0.05);
   }
   .dock-item {
@@ -292,7 +291,7 @@ pub const HOME_HTML: &str = r##"<!DOCTYPE html>
   .provenance span { background: rgba(10,20,14,0.85); border: 1px solid rgba(148,198,168,0.16); border-radius: 999px; padding: 2px 8px; }
   .provenance span.hi { color: #bef264; border-color: rgba(132,204,22,0.32); }
 
-  .drawer-backdrop { position: fixed; inset: 0; background: rgba(0,0,0,0.58); backdrop-filter: blur(4px); display: none; justify-content: flex-end; z-index: 100; }
+  .drawer-backdrop { position: fixed; inset: 0; background: rgba(2,6,4,0.78); display: none; justify-content: flex-end; z-index: 100; }
   .drawer-backdrop.open { display: flex; }
   .drawer { width: min(560px, 94vw); height: 100%; background: #060d09; border-left: 1px solid rgba(132,204,22,0.35); padding: 20px 22px; overflow-y: auto; display: flex; flex-direction: column; gap: 16px; }
   .drawer-head { display: flex; justify-content: space-between; align-items: center; border-bottom: 1px solid var(--border); padding-bottom: 12px; }
@@ -1218,7 +1217,10 @@ async function loadPairBundle() {
     const d = await r.json();
     if (d && d.ok) {
       latestPairToken = d.token || '';
-      if (box && d.qr_svg) box.innerHTML = d.qr_svg;
+      if (box && d.qr_svg) {
+        const uri = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(d.qr_svg);
+        box.innerHTML = `<img src="${uri}" alt="BIFROST Pair QR" style="width:220px;height:220px;display:block;image-rendering:pixelated;" />`;
+      }
       if (meta) meta.textContent = `Bundles ${d.relay_count || 0} relay(s) · ${d.node_count || 0} saved node(s) · ${d.bookmark_count || 0} dock app(s)`;
     }
   } catch (e) {
@@ -1289,9 +1291,14 @@ function openContacts(prefillHash = '', prefillLabel = '') {
       document.getElementById('cb-notes').value = '';
     }
     document.getElementById('cb-msg').textContent = 'Review short name & click Save.';
+    setTimeout(() => {
+      const det = document.getElementById('manual-node-details');
+      if (det && det.scrollIntoView) det.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    }, 60);
+  } else {
+    loadPairBundle();
   }
   refreshContacts();
-  loadPairBundle();
 }
 function closeContacts() { document.getElementById('contacts-backdrop').classList.remove('open'); }
 function parseInviteCardInput() {
