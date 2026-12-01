@@ -296,6 +296,41 @@ pub const HOME_HTML: &str = r##"<!DOCTYPE html>
   .drawer { width: min(560px, 94vw); height: 100%; background: #060d09; border-left: 1px solid rgba(132,204,22,0.35); padding: 20px 22px; overflow-y: auto; display: flex; flex-direction: column; gap: 16px; }
   .drawer-head { display: flex; justify-content: space-between; align-items: center; border-bottom: 1px solid var(--border); padding-bottom: 12px; }
   .peer-card { background: var(--surface2); border: 1px solid var(--border); border-radius: 12px; padding: 13px 14px; display: flex; flex-direction: column; gap: 8px; }
+  .ironman-hud {
+    position: relative;
+    background: radial-gradient(circle at 50% 0%, rgba(56, 189, 248, 0.12), rgba(3, 10, 7, 0.96) 72%);
+    border: 1px solid rgba(56, 189, 248, 0.42);
+    border-radius: 12px;
+    padding: 12px;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+  .ironman-hud-head {
+    display: flex; align-items: center; justify-content: space-between; gap: 8px;
+    border-bottom: 1px solid rgba(56, 189, 248, 0.22); padding-bottom: 8px;
+  }
+  .hud-grid { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 7px; }
+  .hud-tile {
+    background: rgba(2, 8, 5, 0.92);
+    border: 1px solid rgba(148, 198, 168, 0.22);
+    border-radius: 10px;
+    padding: 8px 4px 7px;
+    display: flex; flex-direction: column; align-items: center; gap: 4px; text-align: center;
+    cursor: pointer; transition: border-color .15s ease, transform .15s ease, background .15s ease;
+  }
+  .hud-tile:hover { border-color: rgba(56, 189, 248, 0.72); transform: translateY(-1px); }
+  .hud-tile.active { background: rgba(56, 189, 248, 0.14); border-color: #38bdf8; }
+  .hud-lbl { font-size: 8.5px; font-weight: 800; letter-spacing: 0.06em; color: #cbd5e1; }
+  .hud-cnt { font-size: 11px; font-weight: 800; color: #7dd3fc; }
+  .tron-svg-wrap { background: #020705; border: 1px solid rgba(56, 189, 248, 0.28); border-radius: 10px; overflow: hidden; }
+  .tron-node { cursor: pointer; }
+  .tron-node:hover rect, .tron-node:hover circle, .tron-node:hover polygon { stroke-width: 2.2; }
+  .cat-pill {
+    display: inline-flex; align-items: center; gap: 4px;
+    font-size: 9.5px; font-weight: 800; letter-spacing: 0.06em;
+    padding: 2px 7px; border-radius: 6px; border: 1px solid;
+  }
   .hash-box { background: rgba(2,7,4,0.92); border: 1px solid rgba(56,189,248,0.25); border-radius: 7px; padding: 5px 8px; font-size: 11px; color: #bae6fd; word-break: break-all; }
   .stats-row { display: flex; justify-content: space-between; font-size: 11px; color: var(--muted); }
   .card-actions { display: flex; flex-wrap: wrap; gap: 7px; }
@@ -414,6 +449,109 @@ pub const HOME_HTML: &str = r##"<!DOCTYPE html>
         <button type="button" class="top-btn mono" onclick="closeDrawer()">✕ CLOSE</button>
       </div>
       <div class="mono" style="font-size:11px; color:var(--muted);" id="listen-info">Scanning Reticulum announces...</div>
+      <div class="ironman-hud" id="mesh-ironman-hud">
+        <div class="ironman-hud-head">
+          <div style="display:flex;align-items:center;gap:8px;">
+            <svg width="26" height="26" viewBox="0 0 32 32" fill="none" aria-hidden="true">
+              <circle cx="16" cy="16" r="13" stroke="#38bdf8" stroke-width="1.5" stroke-dasharray="4 3"/>
+              <circle cx="16" cy="16" r="8" stroke="#84cc16" stroke-width="1.5"/>
+              <polygon points="16,10 21,19 11,19" stroke="#e0f2fe" stroke-width="1.4" fill="rgba(56,189,248,0.2)"/>
+              <circle cx="16" cy="16" r="2" fill="#bef264"/>
+            </svg>
+            <div>
+              <div class="mono" style="font-size:10.5px;font-weight:800;color:#e0f2fe;letter-spacing:0.08em;">STARK // RETICULUM MESH HUD</div>
+              <div class="mono" style="font-size:9.5px;color:#759685;">0-PORT CRYPTOGRAPHIC TOPOLOGY (CLICK NODE TO FILTER)</div>
+            </div>
+          </div>
+          <button type="button" class="mono" id="hud-core-links" onclick="setMeshFilter('all')" style="font-size:10px;font-weight:800;color:#bef264;background:rgba(132,204,22,0.14);border:1px solid rgba(132,204,22,0.4);padding:2px 8px;border-radius:999px;cursor:pointer;">0 LIVE · ALL</button>
+        </div>
+        <div class="tron-svg-wrap">
+          <svg viewBox="0 0 500 184" width="100%" style="display:block;height:auto;" aria-label="Reticulum Ironman TRON Mesh Topology">
+            <g stroke="rgba(56,189,248,0.08)" stroke-width="1">
+              <line x1="0" y1="46" x2="500" y2="46"/><line x1="0" y1="92" x2="500" y2="92"/><line x1="0" y1="138" x2="500" y2="138"/>
+              <line x1="100" y1="0" x2="100" y2="184"/><line x1="200" y1="0" x2="200" y2="184"/><line x1="300" y1="0" x2="300" y2="184"/><line x1="400" y1="0" x2="400" y2="184"/>
+            </g>
+            <path d="M8 20V8h12M492 20V8h-12M8 164v12h12M492 164v12h-12" stroke="#38bdf8" stroke-width="1.5" fill="none" opacity="0.65"/>
+            <polyline points="222,70 155,40 120,40" stroke="#38bdf8" stroke-width="1.6" fill="none" opacity="0.75"/>
+            <polyline points="278,70 345,40 380,40" stroke="#c084fc" stroke-width="1.6" fill="none" opacity="0.75"/>
+            <polyline points="222,94 155,134 120,134" stroke="#10b981" stroke-width="1.6" fill="none" opacity="0.75"/>
+            <polyline points="278,94 345,134 380,134" stroke="#f59e0b" stroke-width="1.6" fill="none" opacity="0.75"/>
+            <line x1="250" y1="112" x2="250" y2="146" stroke="#7dd3fc" stroke-width="1.6" stroke-dasharray="4 3" opacity="0.8"/>
+            <g class="tron-node" onclick="setMeshFilter('all')">
+              <circle cx="250" cy="82" r="32" stroke="#38bdf8" stroke-width="1.2" stroke-dasharray="5 3" fill="rgba(56,189,248,0.06)"/>
+              <circle cx="250" cy="82" r="24" stroke="#84cc16" stroke-width="1.6" fill="rgba(2,12,8,0.92)"/>
+              <polygon points="250,67 263,90 237,90" stroke="#e0f2fe" stroke-width="1.3" fill="rgba(56,189,248,0.18)"/>
+              <text x="250" y="102" text-anchor="middle" fill="#bef264" font-family="monospace" font-size="7.5" font-weight="800">RNS CORE</text>
+            </g>
+            <g class="tron-node" onclick="setMeshFilter('spark')">
+              <rect x="16" y="18" width="104" height="44" rx="7" stroke="#38bdf8" stroke-width="1.4" fill="rgba(4,16,24,0.92)"/>
+              <rect x="24" y="29" width="16" height="16" rx="3" stroke="#38bdf8" stroke-width="1.3" fill="rgba(56,189,248,0.16)"/>
+              <circle cx="32" cy="37" r="3" fill="#bef264"/>
+              <text x="46" y="34" fill="#e0f2fe" font-family="monospace" font-size="9" font-weight="800">SPARKS</text>
+              <text x="46" y="45" fill="#7dd3fc" font-family="monospace" font-size="7.5">ESP32 / LoRa</text>
+              <text id="svg-cnt-sparks" x="112" y="35" text-anchor="end" fill="#38bdf8" font-family="monospace" font-size="11" font-weight="800">0</text>
+            </g>
+            <g class="tron-node" onclick="setMeshFilter('ai')">
+              <rect x="380" y="18" width="104" height="44" rx="7" stroke="#c084fc" stroke-width="1.4" fill="rgba(16,8,28,0.92)"/>
+              <polygon points="396,27 404,32 404,42 396,47 388,42 388,32" stroke="#c084fc" stroke-width="1.3" fill="rgba(168,85,247,0.2)"/>
+              <circle cx="396" cy="37" r="2.5" fill="#bef264"/>
+              <text x="410" y="34" fill="#f3e8ff" font-family="monospace" font-size="9" font-weight="800">AI BRAIN</text>
+              <text x="410" y="45" fill="#d8b4fc" font-family="monospace" font-size="7.5">Edge NPU</text>
+              <text id="svg-cnt-ai" x="476" y="35" text-anchor="end" fill="#c084fc" font-family="monospace" font-size="11" font-weight="800">0</text>
+            </g>
+            <g class="tron-node" onclick="setMeshFilter('site')">
+              <rect x="16" y="112" width="104" height="44" rx="7" stroke="#10b981" stroke-width="1.4" fill="rgba(4,20,14,0.92)"/>
+              <circle cx="32" cy="134" r="8" stroke="#10b981" stroke-width="1.3" fill="rgba(16,185,129,0.16)"/>
+              <ellipse cx="32" cy="134" rx="3.5" ry="8" stroke="#6ee7b7" stroke-width="1" fill="none"/>
+              <text x="46" y="130" fill="#ecfdf5" font-family="monospace" font-size="9" font-weight="800">SITES</text>
+              <text x="46" y="141" fill="#6ee7b7" font-family="monospace" font-size="7.5">0-Port Web</text>
+              <text id="svg-cnt-web" x="112" y="131" text-anchor="end" fill="#10b981" font-family="monospace" font-size="11" font-weight="800">0</text>
+            </g>
+            <g class="tron-node" onclick="setMeshFilter('app')">
+              <rect x="380" y="112" width="104" height="44" rx="7" stroke="#f59e0b" stroke-width="1.4" fill="rgba(22,14,4,0.92)"/>
+              <rect x="389" y="126" width="6" height="6" rx="1" fill="#fcd34d"/>
+              <rect x="397" y="126" width="6" height="6" rx="1" fill="#fcd34d"/>
+              <rect x="389" y="134" width="6" height="6" rx="1" fill="#fcd34d"/>
+              <rect x="397" y="134" width="6" height="6" rx="1" fill="#38bdf8"/>
+              <text x="410" y="130" fill="#fef3c7" font-family="monospace" font-size="9" font-weight="800">APPS</text>
+              <text x="410" y="141" fill="#fcd34d" font-family="monospace" font-size="7.5">Forge/Huginn</text>
+              <text id="svg-cnt-apps" x="476" y="131" text-anchor="end" fill="#f59e0b" font-family="monospace" font-size="11" font-weight="800">0</text>
+            </g>
+            <g class="tron-node" onclick="setMeshFilter('asgaard')">
+              <rect x="176" y="144" width="148" height="32" rx="7" stroke="#7dd3fc" stroke-width="1.4" fill="rgba(4,16,26,0.94)"/>
+              <rect x="186" y="152" width="16" height="11" rx="2" stroke="#7dd3fc" stroke-width="1.2" fill="rgba(125,211,252,0.14)"/>
+              <text x="208" y="159" fill="#e0f2fe" font-family="monospace" font-size="8.5" font-weight="800">ASGAARD &amp; NODES</text>
+              <text x="208" y="169" fill="#7dd3fc" font-family="monospace" font-size="7">Hosts / Relays</text>
+              <text id="svg-cnt-comp" x="315" y="163" text-anchor="end" fill="#bae6fd" font-family="monospace" font-size="11" font-weight="800">0</text>
+            </g>
+          </svg>
+        </div>
+        <div class="hud-grid">
+          <div class="hud-tile active" id="tile-all" onclick="setMeshFilter('all')" style="border-color:rgba(132,204,22,0.45);">
+            <div class="hud-lbl mono" style="color:#bef264;">ALL NODES</div>
+            <div class="hud-cnt mono" id="hud-count-all" style="color:#bef264;">0</div>
+          </div>
+          <div class="hud-tile" id="tile-spark" onclick="setMeshFilter('spark')" style="border-color:rgba(56,189,248,0.38);">
+            <div class="hud-lbl mono">SPARKS</div>
+            <div class="hud-cnt mono" id="hud-count-sparks" style="color:#38bdf8;">0</div>
+          </div>
+          <div class="hud-tile" id="tile-ai" onclick="setMeshFilter('ai')" style="border-color:rgba(168,85,247,0.42);">
+            <div class="hud-lbl mono">AI BRAIN</div>
+            <div class="hud-cnt mono" id="hud-count-ai" style="color:#d8b4fe;">0</div>
+          </div>
+          <div class="hud-tile" id="tile-site" onclick="setMeshFilter('site')" style="border-color:rgba(16,185,129,0.42);">
+            <div class="hud-lbl mono">SITES</div>
+            <div class="hud-cnt mono" id="hud-count-web" style="color:#6ee7b7;">0</div>
+          </div>
+          <div class="hud-tile" id="tile-app" onclick="setMeshFilter('app')" style="border-color:rgba(245,158,11,0.42);">
+            <div class="hud-lbl mono">APPS/ASG</div>
+            <div class="hud-cnt mono" id="hud-count-apps" style="color:#fcd34d;">0</div>
+          </div>
+        </div>
+        <div class="mono" style="font-size:10px;color:#759685;line-height:1.4;">
+          Reticulum routes by <strong style="color:#bae6fd;">128-bit cryptographic hash</strong> (zero IP/DNS). Every node below is end-to-end encrypted via X25519 + Ed25519.
+        </div>
+      </div>
       <div class="peer-card" style="border-color:rgba(56,189,248,0.38);">
         <div class="mono" style="font-size:11px;font-weight:800;color:#7dd3fc;">🌐 RETICULUM RELAYS (SAVED TO ~/.config/bifrost/peers.json)</div>
         <div id="relays-list" class="mono" style="font-size:11px;color:var(--muted);">None configured yet.</div>
@@ -1517,6 +1655,16 @@ async function clearEncCache() {
   }
 }
 
+window.__meshFilter = 'all';
+function setMeshFilter(cat) {
+  window.__meshFilter = cat || 'all';
+  ['all', 'spark', 'ai', 'site', 'app'].forEach(k => {
+    const el = document.getElementById('tile-' + k);
+    if (el) el.classList.toggle('active', k === window.__meshFilter || (k === 'app' && window.__meshFilter === 'asgaard'));
+  });
+  refreshPeers();
+}
+
 async function refreshPeers() {
   try {
     const r = await fetch(`/api/peers?_t=${Date.now()}`);
@@ -1567,7 +1715,7 @@ async function refreshPeers() {
             : `<span style="font-size:10px;color:#fde68a;">Waiting for local Reticulum edge bridge...</span>`;
           return `<div style="display:flex;flex-direction:column;gap:5px;padding:8px;margin-top:6px;border-radius:8px;background:rgba(2,8,5,0.85);border:1px solid rgba(56,189,248,0.28);">
             <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;">
-              <strong style="color:#fff;">⚡ ${escHtml(dev.name)}</strong>
+              <strong style="color:#fff;display:inline-flex;align-items:center;gap:6px;"><svg width="16" height="16" viewBox="0 0 36 36" fill="none" aria-hidden="true"><rect x="10" y="10" width="16" height="16" rx="3" stroke="#38bdf8" stroke-width="2" fill="rgba(56,189,248,0.16)"/><circle cx="18" cy="18" r="3.5" fill="#bef264"/><path d="M14 5v5M22 5v5M14 26v5M22 26v5M5 14h5M5 22h5M26 14h5M26 22h5" stroke="#7dd3fc" stroke-width="1.8" stroke-linecap="round"/></svg> ${escHtml(dev.name)}</strong>
               <span style="font-size:10px;color:#7dd3fc;">${escHtml(dev.board)}${camBadge}</span>
             </div>
             <div style="font-size:10px;color:var(--muted);">LAN ${escHtml(dev.ip)}:${dev.port} · ${dev.rssi} dBm · ${tempTxt} · MAC ${escHtml(dev.mac)}</div>
@@ -1608,20 +1756,71 @@ async function refreshPeers() {
       }
     }
 
+    // Update Stark / TRON HUD live counts + interactive filter
+    function classifyPeer(p) {
+      const a = (p.alias || '').toLowerCase();
+      if (a.includes('esp32') || a.includes('lora') || a.includes('nano')) return 'spark';
+      if ((llmHash && p.hash === llmHash) || a.includes('npu') || a.includes('llm')) return 'ai';
+      if (a.includes('site') || a.includes('sess') || a.includes('micro')) return 'site';
+      if (a.includes('asgaard') || a.includes('relay') || a.includes('host')) return 'asgaard';
+      if (a.includes('forge') || a.includes('huginn') || a.includes('app')) return 'app';
+      return 'site';
+    }
+    const sparkCount = new Set([
+      ...lanDevs.map(x => (x.name || '').toLowerCase()),
+      ...peers.filter(p => classifyPeer(p) === 'spark').map(p => (p.alias || p.hash).toLowerCase())
+    ]).size;
+    const aiCount = peers.filter(p => classifyPeer(p) === 'ai').length;
+    const webCount = peers.filter(p => classifyPeer(p) === 'site').length;
+    const appCount = peers.filter(p => classifyPeer(p) === 'app').length;
+    const asgCount = peers.filter(p => classifyPeer(p) === 'asgaard').length + (d.relays || []).length;
+    const setHud = (id, val) => { const el = document.getElementById(id); if (el) el.textContent = String(val); };
+    setHud('hud-count-all', peers.length);
+    setHud('hud-count-sparks', sparkCount);
+    setHud('hud-count-ai', aiCount);
+    setHud('hud-count-web', webCount);
+    setHud('hud-count-apps', appCount + asgCount);
+    setHud('svg-cnt-sparks', sparkCount);
+    setHud('svg-cnt-ai', aiCount);
+    setHud('svg-cnt-web', webCount);
+    setHud('svg-cnt-apps', appCount);
+    setHud('svg-cnt-comp', asgCount);
+    const linksEl = document.getElementById('hud-core-links');
+    if (linksEl) linksEl.textContent = `${peers.filter(p => p.active).length} LIVE · ${(window.__meshFilter || 'all').toUpperCase()}`;
+
     const list = document.getElementById('peers-list');
-    if (!peers.length) {
-      list.innerHTML = `<div class="peer-card"><div class="mono" style="font-size:12px;color:var(--muted);">No 0-port Ghost peers announced yet.<br/><br/>Start the local demo vault:<br/><code>python3 examples/demo-vault/server.py</code><br/><code>citadel-vault-daemon --upstream http://127.0.0.1:8080 --rns-peer 127.0.0.1:14290</code></div></div>`;
+    const activeFilter = window.__meshFilter || 'all';
+    const filteredPeers = activeFilter === 'all'
+      ? peers
+      : peers.filter(p => {
+          const cat = classifyPeer(p);
+          return activeFilter === 'app' ? (cat === 'app' || cat === 'asgaard') : (cat === activeFilter);
+        });
+    if (!filteredPeers.length) {
+      list.innerHTML = `<div class="peer-card"><div class="mono" style="font-size:12px;color:var(--muted);">${peers.length ? 'No nodes in this filter. Click ALL NODES or RNS CORE.' : 'No 0-port Ghost peers announced yet.<br/><br/>Start the local demo vault:<br/><code>python3 examples/demo-vault/server.py</code><br/><code>citadel-vault-daemon --upstream http://127.0.0.1:8080 --rns-peer 127.0.0.1:14290</code>'}</div></div>`;
       return;
     }
 
-    list.innerHTML = peers.map(p => {
+    const catMeta = {
+      spark:   { txt: 'SPARK',    col: '#38bdf8', bg: 'rgba(56,189,248,0.12)', svg: '<svg width="14" height="14" viewBox="0 0 36 36" fill="none"><rect x="10" y="10" width="16" height="16" rx="3" stroke="#38bdf8" stroke-width="2.2" fill="rgba(56,189,248,0.16)"/><circle cx="18" cy="18" r="3.5" fill="#bef264"/><path d="M14 5v5M22 5v5M14 26v5M22 26v5M5 14h5M5 22h5M26 14h5M26 22h5" stroke="#7dd3fc" stroke-width="2" stroke-linecap="round"/></svg>' },
+      ai:      { txt: 'AI BRAIN', col: '#d8b4fe', bg: 'rgba(168,85,247,0.14)', svg: '<svg width="14" height="14" viewBox="0 0 36 36" fill="none"><polygon points="18,3 30,10 30,26 18,33 6,26 6,10" stroke="#c084fc" stroke-width="2.2" fill="rgba(168,85,247,0.18)"/><circle cx="18" cy="18" r="4" fill="#bef264"/></svg>' },
+      site:    { txt: 'SITE',     col: '#6ee7b7', bg: 'rgba(16,185,129,0.12)', svg: '<svg width="14" height="14" viewBox="0 0 36 36" fill="none"><circle cx="18" cy="18" r="12" stroke="#10b981" stroke-width="2.2" fill="rgba(16,185,129,0.14)"/><ellipse cx="18" cy="18" rx="5.5" ry="12" stroke="#6ee7b7" stroke-width="1.6"/></svg>' },
+      app:     { txt: 'APP',      col: '#fcd34d', bg: 'rgba(245,158,11,0.12)', svg: '<svg width="14" height="14" viewBox="0 0 36 36" fill="none"><rect x="7" y="7" width="9" height="9" rx="2" fill="#fcd34d"/><rect x="20" y="7" width="9" height="9" rx="2" fill="#fcd34d"/><rect x="7" y="20" width="9" height="9" rx="2" fill="#fcd34d"/><rect x="20" y="20" width="9" height="9" rx="2" fill="#38bdf8"/></svg>' },
+      asgaard: { txt: 'ASGAARD',  col: '#bae6fd', bg: 'rgba(125,211,252,0.12)', svg: '<svg width="14" height="14" viewBox="0 0 36 36" fill="none"><rect x="6" y="7" width="24" height="16" rx="2.5" stroke="#7dd3fc" stroke-width="2.2" fill="rgba(125,211,252,0.14)"/><path d="M12 27h12M18 23v4" stroke="#7dd3fc" stroke-width="2.2" stroke-linecap="round"/></svg>' },
+    };
+
+    list.innerHTML = filteredPeers.map(p => {
       const saved = findContactByHash(p.hash);
       const displayName = saved ? `${saved.label} (@${saved.petname})` : p.alias;
       const target = saved ? escHtml(saved.petname) : p.hash;
+      const cm = catMeta[classifyPeer(p)] || catMeta.site;
       return `
       <div class="peer-card">
         <div style="display:flex; justify-content:space-between; align-items:center; gap:8px;">
-          <h3 style="font-size:14px;">${escHtml(displayName)}</h3>
+          <div style="display:flex; align-items:center; gap:7px; flex-wrap:wrap;">
+            <span class="cat-pill mono" style="color:${cm.col};border-color:${cm.col};background:${cm.bg};">${cm.svg}${cm.txt}</span>
+            <h3 style="font-size:14px;">${escHtml(displayName)}</h3>
+          </div>
           <span class="status-chip ${p.active ? 'online' : 'waiting'} mono" style="padding:3px 8px;font-size:10px;">${p.active ? 'X25519 LIVE' : 'LINKING'}</span>
         </div>
         <div class="hash-box mono">bifrost://${p.hash}/</div>
