@@ -1334,14 +1334,23 @@ fn spawn_mesh_handler(
                     relays.join(", ")
                 };
                 let err_html = format!(
-                    "<html><body style='background:#020503;color:#fca5a5;font-family:ui-monospace,monospace;padding:32px;max-width:740px;margin:0 auto;'>\
-                     <h2>BIFROST // RETICULUM LINK ERROR</h2>\
+                    "<html><body style='background:#020503;color:#e2f5ea;font-family:ui-monospace,monospace;padding:32px;max-width:740px;margin:0 auto;line-height:1.5;'>\
+                     <h2 style='color:#fca5a5;margin-bottom:8px;'>BIFROST // RETICULUM LINK ERROR</h2>\
                      <p style='color:#fecaca;'>{e}</p>\
                      <p style='color:#94a3b8;font-size:12px;'>Connected relays: <code style='color:#7dd3fc;'>{relays_txt}</code></p>\
-                     <p style='display:flex;gap:12px;margin-top:20px;'>\
+                     <p style='display:flex;gap:12px;flex-wrap:wrap;margin:20px 0;'>\
                        <button onclick='window.location.reload()' style='background:rgba(132,204,22,0.18);border:1px solid #84cc16;color:#bef264;padding:8px 14px;border-radius:8px;cursor:pointer;font-family:inherit;font-weight:800;'>↻ RETRY LINK</button>\
-                       <a style='color:#7dd3fc;padding:8px 14px;border:1px solid rgba(56,189,248,0.45);border-radius:8px;text-decoration:none;' href='bifrost://home/'>← Home &amp; Relays</a>\
-                     </p></body></html>"
+                       <a style='color:#7dd3fc;padding:8px 14px;border:1px solid rgba(56,189,248,0.45);border-radius:8px;text-decoration:none;font-weight:800;' href='bifrost://home/'>← Home &amp; Live Nodes</a>\
+                     </p>\
+                     <div style='background:#06110b;border:1px solid rgba(56,189,248,0.35);border-radius:12px;padding:16px 18px;font-size:12px;color:#cbd5e1;'>\
+                       <div style='color:#38bdf8;font-weight:800;margin-bottom:8px;letter-spacing:0.06em;'>🧭 NEW TO BIFROST? HOW TO CONNECT</div>\
+                       <ol style='margin:0;padding-left:18px;display:flex;flex-direction:column;gap:6px;'>\
+                         <li><strong>Browse Live Peers:</strong> Click <strong>← Home &amp; Live Nodes</strong>, then open <strong>📡 NODES</strong> in the top bar to see every active node on your connected relay(s).</li>\
+                         <li><strong>Offline / Stale Hash:</strong> Each <code>bifrost://&lt;hash&gt;/</code> is tied to a specific node. If that node is powered off, it cannot be reached until it comes back online.</li>\
+                         <li><strong>First-Time Lock 2 Authorization:</strong> On protected vaults, open <strong>⚡ PAIR DEVICE</strong> on Home, copy your <strong>32-hex Ed25519 Client ID</strong>, and ask the operator to add it to <code>allowed_clients.txt</code>.</li>\
+                         <li><strong>5-Second Pair Setup:</strong> Paste a <code>bifrost-pair://</code> link into the top bar (or use <strong>📷 SCAN QR</strong>) to import relays, dock apps, and node names automatically.</li>\
+                       </ol>\
+                     </div></body></html>"
                 );
                 responder.respond(html_response(StatusCode::BAD_GATEWAY, err_html));
             }
