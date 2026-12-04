@@ -938,6 +938,10 @@ pub const HOME_HTML: &str = r##"<!DOCTYPE html>
         <div class="dock-icon">🔑</div>
         <div class="dock-label">USB Vault</div>
       </a>
+      <a class="dock-item" href="bifrost://5c3c14433de7b91c2440316efdba2f5c/" title="BIFROST Mesh Map (Pure RNS · MeshCore · Meshtastic)">
+        <div class="dock-icon">🗺️</div>
+        <div class="dock-label">Mesh Map</div>
+      </a>
       <button type="button" class="dock-item" onclick="openDrawer()">
         <div class="dock-icon">📡</div>
         <div class="dock-label">Nodes</div>
@@ -3317,6 +3321,7 @@ pub const HUD_INIT_SCRIPT: &str = r##"
       <button data-ch-nav="bifrost://7b940270ec9ce7685a533112fd603723/sess/" style="background:rgba(16,185,129,0.13);border:1px solid rgba(16,185,129,0.42);color:#a7f3d0;border-radius:6px;padding:3px 8px;cursor:pointer;font-weight:700;font-family:inherit;font-size:10.5px;white-space:nowrap;">🛡️ Sessrumnir</button>
       <button data-ch-nav="ironpass://7b940270ec9ce7685a533112fd603723/dpp/drone-01" style="background:rgba(245,158,11,0.13);border:1px solid rgba(245,158,11,0.42);color:#fde68a;border-radius:6px;padding:3px 8px;cursor:pointer;font-weight:700;font-family:inherit;font-size:10.5px;white-space:nowrap;">📜 DPP + Ledger</button>
       <button data-ch-nav="bifrost://home/usb-vault" style="background:rgba(16,185,129,0.18);border:1px solid rgba(16,185,129,0.52);color:#6ee7b7;border-radius:6px;padding:3px 8px;cursor:pointer;font-weight:800;font-family:inherit;font-size:10.5px;white-space:nowrap;">🔑 USB Vault</button>
+      <button data-ch-nav="bifrost://5c3c14433de7b91c2440316efdba2f5c/" style="background:rgba(20,184,166,0.18);border:1px solid rgba(20,184,166,0.52);color:#5eead4;border-radius:6px;padding:3px 8px;cursor:pointer;font-weight:800;font-family:inherit;font-size:10.5px;white-space:nowrap;">🗺️ Mesh Map</button>
       <input id="__ch_addr" style="flex:1;min-width:120px;background:rgba(0,0,0,0.65);border:1px solid rgba(56,189,248,0.4);color:#e0f2fe;border-radius:6px;padding:4px 9px;font-family:inherit;font-size:11.5px;outline:none;" />
       <span style="padding:3px 8px;border-radius:999px;background:rgba(16,185,129,0.16);border:1px solid rgba(16,185,129,0.45);color:#6ee7b7;font-size:10px;font-weight:800;white-space:nowrap;">🔒 0 HTTP PORTS</span>
     `;
