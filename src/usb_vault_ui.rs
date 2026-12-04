@@ -9,23 +9,41 @@ pub const USB_VAULT_HTML: &str = r##"<!doctype html>
 <style>
   :root {
     color-scheme: dark;
-    --bg: #020805;
-    --panel: #07140d;
-    --panel2: #0a1b12;
-    --border: rgba(16, 185, 129, 0.28);
-    --emerald: #10b981;
-    --lime: #84cc16;
-    --cyan: #38bdf8;
+    --bg: #050811;
+    --panel: #0b1120;
+    --panel2: #111827;
+    --border: rgba(56, 189, 248, 0.30);
+    --emerald: #38bdf8;
+    --lime: #a78bfa;
+    --cyan: #22d3ee;
     --amber: #f59e0b;
-    --text: #e2f5ea;
-    --muted: #759685;
+    --text: #e0f2fe;
+    --muted: #7aa2c4;
   }
+  body.inverted {
+    color-scheme: light;
+    --bg: #f1f5f9;
+    --panel: #ffffff;
+    --panel2: #e2e8f0;
+    --border: rgba(15, 23, 42, 0.18);
+    --emerald: #0284c7;
+    --lime: #7c3aed;
+    --cyan: #0369a1;
+    --amber: #d97706;
+    --text: #0f172a;
+    --muted: #475569;
+  }
+  body.inverted .btn { color: #0369a1; background: rgba(2, 132, 199, 0.12); border-color: rgba(2, 132, 199, 0.4); }
+  body.inverted .folder-btn { background: #f8fafc; color: #0f172a; }
+  body.inverted .folder-btn.active { background: rgba(2, 132, 199, 0.14); color: #0c4a6e; }
+  body.inverted input, body.inverted select { background: #ffffff; color: #0f172a; color-scheme: light; }
+  body.inverted .pill { background: #f8fafc; color: #0f172a; }
   * { box-sizing: border-box; }
   body {
     margin: 0;
     padding: 46px 18px 28px;
-    background: radial-gradient(circle at 18% 8%, rgba(16, 185, 129, 0.14), transparent 42%),
-                radial-gradient(circle at 85% 15%, rgba(56, 189, 248, 0.08), transparent 40%),
+    background: radial-gradient(circle at 18% 8%, rgba(56, 189, 248, 0.14), transparent 42%),
+                radial-gradient(circle at 85% 15%, rgba(167, 139, 250, 0.12), transparent 40%),
                 var(--bg);
     color: var(--text);
     font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
@@ -125,13 +143,14 @@ pub const USB_VAULT_HTML: &str = r##"<!doctype html>
     <div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap;">
       <a class="btn cyan" href="bifrost://home/">← BIFROST HOME</a>
       <div>
-        <div style="font-size:15px;font-weight:800;color:#fff;letter-spacing:0.06em;">🏰 SESSRUMNIR // ENCRYPTED USB VAULT</div>
+        <div style="font-size:15px;font-weight:800;color:var(--text);letter-spacing:0.06em;">👻 SESSRUMNIR // GHOST USB VAULT</div>
         <div style="font-size:10.5px;color:var(--muted);">AES-256-GCM (IPF1) · Zero-SSD RAM Decryption · CIRPASS-2 Role Identity</div>
       </div>
     </div>
     <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
       <span class="pill" id="v-who" style="color:#6ee7b7;border-color:rgba(16,185,129,0.5);">🔒 LOCKED</span>
       <span class="pill" id="v-what" style="display:none;color:#7dd3fc;border-color:rgba(56,189,248,0.5);">—</span>
+      <button type="button" class="btn" onclick="document.body.classList.toggle('inverted')" title="Toggle Inverted Ghost Mode">🌓 INVERT</button>
       <button type="button" class="btn cyan" id="v-sync-btn" style="display:none;" onclick="toggleSessSync()">🔄 SYNC SESSRUMNIR</button>
       <button type="button" class="btn red" id="v-lock-btn" style="display:none;" onclick="lockVault()">🔒 LOCK &amp; WIPE RAM</button>
     </div>
@@ -373,8 +392,12 @@ async function delFile(ipf1) {
 }
 function toggleSessSync() {
   const b = document.getElementById('sess-sync-box');
+  const g = document.getElementById('grid');
+  const btn = document.getElementById('v-sync-btn');
   const show = b.style.display === 'none';
   b.style.display = show ? 'block' : 'none';
+  if (g) g.style.display = show ? 'none' : 'grid';
+  if (btn) btn.textContent = show ? '📁 BACK TO USB FILES' : '🔄 SYNC SESSRUMNIR';
   if (show) fetchSess();
 }
 async function fetchSess() {
