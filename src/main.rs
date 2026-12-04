@@ -139,6 +139,8 @@ const ICON_BOT_ANDVARI_PNG: &[u8] = include_bytes!("../assets/bot-andvari.png");
 const ICON_BOT_BROKK_PNG: &[u8] = include_bytes!("../assets/bot-brokk.png");
 const ICON_BIFROST_RGBA64: &[u8] = include_bytes!("../assets/bifrost-64.rgba");
 const JSQR_BUNDLE: &[u8] = include_bytes!("../assets/jsqr.js");
+const LEAFLET_CSS: &[u8] = include_bytes!("../assets/leaflet.css");
+const LEAFLET_JS: &[u8] = include_bytes!("../assets/leaflet.js");
 
 fn ghost_agent_system_prompt(agent: &str) -> &'static str {
     match agent {
@@ -644,6 +646,28 @@ fn spawn_mesh_handler(
                     .header("Access-Control-Allow-Origin", "*")
                     .header("Cache-Control", "public, max-age=86400")
                     .body(JSQR_BUNDLE.to_vec())
+                    .unwrap();
+                responder.respond(resp);
+                return;
+            }
+            if path == "/vendor/leaflet.css" {
+                let resp = Response::builder()
+                    .status(StatusCode::OK)
+                    .header(header::CONTENT_TYPE, "text/css; charset=utf-8")
+                    .header("Access-Control-Allow-Origin", "*")
+                    .header("Cache-Control", "public, max-age=86400")
+                    .body(LEAFLET_CSS.to_vec())
+                    .unwrap();
+                responder.respond(resp);
+                return;
+            }
+            if path == "/vendor/leaflet.js" {
+                let resp = Response::builder()
+                    .status(StatusCode::OK)
+                    .header(header::CONTENT_TYPE, "application/javascript; charset=utf-8")
+                    .header("Access-Control-Allow-Origin", "*")
+                    .header("Cache-Control", "public, max-age=86400")
+                    .body(LEAFLET_JS.to_vec())
                     .unwrap();
                 responder.respond(resp);
                 return;
