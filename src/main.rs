@@ -17,6 +17,8 @@ mod lan_scout;
 mod pairing;
 mod sandbox;
 mod ui;
+mod usb_vault;
+mod usb_vault_ui;
 
 use anyhow::Result;
 use citadel_rns_rs::client::CitadelRnsClient;
@@ -123,11 +125,13 @@ struct MeshCtx {
     llm_hash: Option<String>,
     llm_model: String,
     llm_key: Option<String>,
+    usb_vault: usb_vault::UsbVaultState,
 }
 
 const ICON_BIFROST_PNG: &[u8] = include_bytes!("../assets/bifrost-128.png");
 const ICON_CITADEL_PNG: &[u8] = include_bytes!("../assets/citadel-128.png");
 const ICON_IRONPASS_PNG: &[u8] = include_bytes!("../assets/ironpass-128.png");
+const ICON_HUGINN_PNG: &[u8] = include_bytes!("../assets/huginn-180.png");
 const ICON_BOT_HEIMDAL_PNG: &[u8] = include_bytes!("../assets/bot-heimdal.png");
 const ICON_BOT_S3C_PNG: &[u8] = include_bytes!("../assets/bot-s3c.png");
 const ICON_BOT_ANDVARI_PNG: &[u8] = include_bytes!("../assets/bot-andvari.png");
@@ -612,6 +616,10 @@ fn spawn_mesh_handler(
                 responder.respond(png_response(ICON_IRONPASS_PNG));
                 return;
             }
+            if path == "/icons/huginn.png" {
+                responder.respond(png_response(ICON_HUGINN_PNG));
+                return;
+            }
             if path == "/icons/bot-heimdal.png" {
                 responder.respond(png_response(ICON_BOT_HEIMDAL_PNG));
                 return;
@@ -709,6 +717,10 @@ fn spawn_mesh_handler(
                 responder.respond(html_response(StatusCode::OK, html));
                 return;
             }
+            if path == "/usb-vault" || path == "/usb-vault/" {
+                responder.respond(html_response(StatusCode::OK, usb_vault_ui::USB_VAULT_HTML.to_string()));
+                return;
+            }
             if path == "/api/peers" || path.starts_with("/api/peers?") {
                 let peers = client.list_peers().await;
                 let bookmarks = load_user_bookmarks();
@@ -757,6 +769,142 @@ fn spawn_mesh_handler(
                     "cache_bytes": cstats.bytes,
                 });
                 responder.respond(json_response(StatusCode::OK, out.to_string()));
+                return;
+            }
+            if path == "/api/usb/status" || path.starts_with("/api/usb/status?") {
+                let st = ctx.usb_vault.status();
+                responder.respond(json_response(StatusCode::OK, serde_json::to_string(&st).unwrap_or_default()));
+                return;
+            }
+            if path == "/api/usb/lock" || path.starts_with("/api/usb/lock?") {
+                ctx.usb_vault.lock();
+                let st = ctx.usb_vault.status();
+                responder.respond(json_response(StatusCode::OK, serde_json::to_string(&st).unwrap_or_default()));
+                return;
+            }
+            if (path == "/api/usb/unlock" || path.starts_with("/api/usb/unlock?")) && method.eq_ignore_ascii_case("POST") {
+                let req_json: serde_json::Value = serde_json::from_slice(&body).unwrap_or(serde_json::Value::Null);
+                let vault_path = req_json["vault_path"].as_str().unwrap_or("").trim();
+                let passphrase = req_json["passphrase"].as_str().unwrap_or("");
+                match ctx.usb_vault.unlock(vault_path, passphrase, &client.client_pubkey_hex()) {
+                    Ok(()) => {
+                        let st = ctx.usb_vault.status();
+                        responder.respond(json_response(StatusCode::OK, serde_json::to_string(&st).unwrap_or_default()));
+                    }
+                    Err(err) => {
+                        let out = serde_json::json!({ "ok": false, "error": err.to_string() });
+                        responder.respond(json_response(StatusCode::BAD_REQUEST, out.to_string()));
+                    }
+                }
+                return;
+            }
+            if (path == "/api/usb/put" || path.starts_with("/api/usb/put?")) && method.eq_ignore_ascii_case("POST") {
+                let req_json: serde_json::Value = serde_json::from_slice(&body).unwrap_or(serde_json::Value::Null);
+                let folder = req_json["folder"].as_str().unwrap_or("General");
+                let filename = req_json["filename"].as_str().unwrap_or("");
+                let data_b64 = req_json["data_b64"].as_str().unwrap_or("");
+                match ctx.usb_vault.put_file_b64(folder, filename, data_b64) {
+                    Ok(info) => {
+                        let out = serde_json::json!({ "ok": true, "file": info });
+                        responder.respond(json_response(StatusCode::OK, out.to_string()));
+                    }
+                    Err(err) => {
+                        let out = serde_json::json!({ "ok": false, "error": err.to_string() });
+                        responder.respond(json_response(StatusCode::BAD_REQUEST, out.to_string()));
+                    }
+                }
+                return;
+            }
+            if path == "/api/usb/get" || path.starts_with("/api/usb/get?") {
+                let name = path.split_once('?').and_then(|(_, q)| parse_query_param(q, "name")).unwrap_or_default();
+                let dl = path.contains("download=1");
+                match ctx.usb_vault.get_file_bytes(&name) {
+                    Ok((orig_name, bytes)) => {
+                        let lower = orig_name.to_ascii_lowercase();
+                        let ct = if lower.ends_with(".jpg") || lower.ends_with(".jpeg") { "image/jpeg" }
+                            else if lower.ends_with(".png") { "image/png" }
+                            else if lower.ends_with(".svg") { "image/svg+xml" }
+                            else if lower.ends_with(".pdf") { "application/pdf" }
+                            else if lower.ends_with(".json") { "application/json" }
+                            else if lower.ends_with(".txt") || lower.ends_with(".md") { "text/plain; charset=utf-8" }
+                            else { "application/octet-stream" };
+                        let mut b = Response::builder().status(StatusCode::OK).header(header::CONTENT_TYPE, ct);
+                        if dl {
+                            b = b.header(header::CONTENT_DISPOSITION, format!("attachment; filename=\"{orig_name}\""));
+                        }
+                        responder.respond(b.body(bytes).unwrap());
+                    }
+                    Err(err) => {
+                        responder.respond(json_response(StatusCode::BAD_REQUEST, serde_json::json!({ "ok": false, "error": err.to_string() }).to_string()));
+                    }
+                }
+                return;
+            }
+            if path == "/api/usb/save" || path.starts_with("/api/usb/save?") {
+                let name = path.split_once('?').and_then(|(_, q)| parse_query_param(q, "name")).unwrap_or_default();
+                match ctx.usb_vault.get_file_bytes(&name) {
+                    Ok((orig_name, bytes)) => {
+                        let dl_dir = std::env::var("HOME")
+                            .map(|h| PathBuf::from(h).join("Downloads"))
+                            .unwrap_or_else(|_| PathBuf::from("/tmp"));
+                        let _ = std::fs::create_dir_all(&dl_dir);
+                        let dest = dl_dir.join(&orig_name);
+                        match std::fs::write(&dest, &bytes) {
+                            Ok(()) => responder.respond(json_response(
+                                StatusCode::OK,
+                                serde_json::json!({ "ok": true, "saved_to": dest.display().to_string() }).to_string(),
+                            )),
+                            Err(e) => responder.respond(json_response(
+                                StatusCode::INTERNAL_SERVER_ERROR,
+                                serde_json::json!({ "ok": false, "error": e.to_string() }).to_string(),
+                            )),
+                        }
+                    }
+                    Err(err) => responder.respond(json_response(
+                        StatusCode::BAD_REQUEST,
+                        serde_json::json!({ "ok": false, "error": err.to_string() }).to_string(),
+                    )),
+                }
+                return;
+            }
+            if path == "/api/usb/delete" || path.starts_with("/api/usb/delete?") {
+                let name = path.split_once('?').and_then(|(_, q)| parse_query_param(q, "name")).unwrap_or_default();
+                match ctx.usb_vault.delete_file(&name) {
+                    Ok(()) => responder.respond(json_response(StatusCode::OK, serde_json::json!({ "ok": true }).to_string())),
+                    Err(err) => responder.respond(json_response(StatusCode::BAD_REQUEST, serde_json::json!({ "ok": false, "error": err.to_string() }).to_string())),
+                }
+                return;
+            }
+            if path == "/api/usb/sess-list" || path.starts_with("/api/usb/sess-list?") {
+                let hash = path
+                    .split_once('?')
+                    .and_then(|(_, q)| parse_query_param(q, "hash"))
+                    .unwrap_or_else(|| "7b940270ec9ce7685a533112fd603723".to_string());
+                let hdrs: HashMap<String, String> = ctx.usb_vault.human_headers().into_iter().collect();
+                match client.request(&hash, "GET", "/api/files", hdrs, vec![], Duration::from_secs(20)).await {
+                    Ok(resp) => responder.respond(json_response(StatusCode::OK, String::from_utf8_lossy(&resp.body).to_string())),
+                    Err(err) => responder.respond(json_response(StatusCode::BAD_GATEWAY, serde_json::json!({ "ok": false, "error": err.to_string() }).to_string())),
+                }
+                return;
+            }
+            if (path == "/api/usb/sess-pull" || path.starts_with("/api/usb/sess-pull?")) && method.eq_ignore_ascii_case("POST") {
+                let req_json: serde_json::Value = serde_json::from_slice(&body).unwrap_or(serde_json::Value::Null);
+                let hash = req_json["hash"].as_str().unwrap_or("7b940270ec9ce7685a533112fd603723").trim();
+                let url_path = req_json["url"].as_str().unwrap_or("").trim();
+                let filename = req_json["name"].as_str().unwrap_or("asset.bin").trim();
+                let folder = req_json["folder"].as_str().unwrap_or("Sessrumnir").trim();
+                if url_path.is_empty() {
+                    responder.respond(json_response(StatusCode::BAD_REQUEST, serde_json::json!({ "ok": false, "error": "Missing url" }).to_string()));
+                    return;
+                }
+                let hdrs: HashMap<String, String> = ctx.usb_vault.human_headers().into_iter().collect();
+                match client.request(hash, "GET", url_path, hdrs, vec![], Duration::from_secs(60)).await {
+                    Ok(resp) => match ctx.usb_vault.put_file_bytes(folder, filename, &resp.body) {
+                        Ok(info) => responder.respond(json_response(StatusCode::OK, serde_json::json!({ "ok": true, "file": info }).to_string())),
+                        Err(err) => responder.respond(json_response(StatusCode::BAD_REQUEST, serde_json::json!({ "ok": false, "error": err.to_string() }).to_string())),
+                    },
+                    Err(err) => responder.respond(json_response(StatusCode::BAD_GATEWAY, serde_json::json!({ "ok": false, "error": err.to_string() }).to_string())),
+                }
                 return;
             }
             if path == "/api/relays/add" || path.starts_with("/api/relays/add?") {
@@ -1454,6 +1602,7 @@ fn main() -> Result<()> {
         llm_hash: args.llm_hash.clone(),
         llm_model: args.llm_model.clone(),
         llm_key: resolve_llm_api_key(args.llm_api_key.clone()),
+        usb_vault: usb_vault::UsbVaultState::default(),
     };
 
     let rt_bifrost = Arc::clone(&rt);

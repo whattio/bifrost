@@ -1,14 +1,13 @@
-//! BIFROST — Built-in Sovereign Start Page (Google-Style Omnibox + Local AI) & Floating HUD.
-//! Served strictly from Rust memory on `bifrost://home/` (0 network, 0 HTTP sockets).
-//! Zero hardcoded private hashes: dynamically discovers connected Reticulum peers and optionally
-//! loads operator bookmarks from `~/.config/bifrost/bookmarks.json`.
+//! Built-in Sovereign Start Page (Google-Style Single-Omnibox Ventuno Q AI),
+//! IronPass JSON-Only DPP Viewer & Floating HUD.
+//! Served strictly from Rust memory on `citadel://home/` and `ironpass://` (0 network, 0 HTTP sockets).
 
 pub const HOME_HTML: &str = r##"<!DOCTYPE html>
 <html lang="en">
 <head>
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-<title>BIFROST — Zero-IP Ghost Browser · Powered by Reticulum</title>
+<title>BIFROST — The Reticulum Ghost Browser</title>
 <link rel="icon" type="image/png" href="bifrost://home/icons/bifrost.png" />
 <style>
   :root {
@@ -25,6 +24,7 @@ pub const HOME_HTML: &str = r##"<!DOCTYPE html>
     --text: #f3faf6;
     --muted: #8ea99a;
     --border: rgba(148, 198, 168, 0.18);
+    --border-strong: rgba(132, 204, 22, 0.45);
   }
   * { box-sizing: border-box; margin: 0; padding: 0; }
   html, body { height: 100%; }
@@ -42,85 +42,187 @@ pub const HOME_HTML: &str = r##"<!DOCTYPE html>
   }
   .mono { font-family: ui-monospace, 'JetBrains Mono', SFMono-Regular, Menlo, monospace; }
 
+  /* Minimal Chrome-like Top Bar */
   .topbar {
-    width: 100%; padding: 14px 22px;
-    display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap;
+    width: 100%;
+    padding: 14px 22px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    flex-wrap: wrap;
+    z-index: 10;
   }
   .top-left, .top-right { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+
   .status-chip {
-    display: inline-flex; align-items: center; gap: 7px; padding: 5px 11px; border-radius: 999px;
-    font-size: 11px; font-weight: 700; letter-spacing: 0.04em;
-    background: rgba(12, 22, 16, 0.85); border: 1px solid var(--border); color: var(--muted);
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    padding: 5px 11px;
+    border-radius: 999px;
+    font-size: 11px;
+    font-weight: 700;
+    letter-spacing: 0.04em;
+    background: rgba(12, 22, 16, 0.85);
+    border: 1px solid var(--border);
+    color: var(--muted);
   }
-  .status-chip.online { border-color: rgba(132,204,22,0.42); background: rgba(132,204,22,0.11); color: #d9f99d; }
-  .status-chip.waiting { border-color: rgba(245,158,11,0.42); background: rgba(245,158,11,0.10); color: #fde68a; }
-  .dot { width: 7px; height: 7px; border-radius: 50%; background: var(--amber); box-shadow: 0 0 8px var(--amber); }
-  .status-chip.online .dot { background: var(--lime); box-shadow: 0 0 9px var(--lime); }
+  .status-chip.online {
+    border-color: rgba(132, 204, 22, 0.42);
+    background: rgba(132, 204, 22, 0.11);
+    color: #d9f99d;
+  }
+  .status-chip.waiting {
+    border-color: rgba(245, 158, 11, 0.42);
+    background: rgba(245, 158, 11, 0.10);
+    color: #fde68a;
+  }
+  .dot {
+    width: 7px; height: 7px; border-radius: 50%;
+    background: var(--amber);
+    box-shadow: 0 0 8px var(--amber);
+  }
+  .status-chip.online .dot {
+    background: var(--lime);
+    box-shadow: 0 0 9px var(--lime);
+  }
 
   .top-btn {
     display: inline-flex; align-items: center; gap: 6px;
-    background: rgba(12, 22, 16, 0.85); color: #d4e8dc; border: 1px solid var(--border);
-    border-radius: 999px; padding: 6px 13px; font-size: 11.5px; font-weight: 700;
-    cursor: pointer; transition: all 0.15s ease; text-decoration: none;
+    background: rgba(12, 22, 16, 0.85);
+    color: #d4e8dc;
+    border: 1px solid var(--border);
+    border-radius: 999px;
+    padding: 6px 13px;
+    font-size: 11.5px;
+    font-weight: 700;
+    cursor: pointer;
+    transition: all 0.15s ease;
+    text-decoration: none;
   }
   .top-btn:hover { background: var(--surface-hover); border-color: rgba(132,204,22,0.45); color: #fff; }
   .top-btn.active { border-color: rgba(167,139,250,0.6); background: rgba(167,139,250,0.16); color: #ddd6fe; }
 
+  /* Compact Bookmarks Strip (Always 1 click away — Microsite, Ghost Demo, Asgaard, DPP) */
   .quickbar {
-    width: 100%; padding: 0 22px 10px;
-    display: flex; align-items: center; justify-content: center; gap: 7px; flex-wrap: wrap;
+    width: 100%;
+    padding: 0 22px 10px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 7px;
+    flex-wrap: wrap;
+    z-index: 10;
   }
   .qlink {
-    display: inline-flex; align-items: center; gap: 5px; padding: 5px 11px; border-radius: 999px;
-    font-size: 11px; font-weight: 700; text-decoration: none; color: #d4e8dc;
-    background: rgba(11, 22, 16, 0.88); border: 1px solid rgba(148,198,168,0.22);
-    cursor: pointer; transition: all 0.14s ease;
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    padding: 5px 11px;
+    border-radius: 999px;
+    font-size: 11px;
+    font-weight: 700;
+    letter-spacing: 0.03em;
+    text-decoration: none;
+    color: #d4e8dc;
+    background: rgba(11, 22, 16, 0.88);
+    border: 1px solid rgba(148, 198, 168, 0.22);
+    cursor: pointer;
+    transition: all 0.14s ease;
   }
-  .qlink:hover { background: rgba(132,204,22,0.16); border-color: rgba(132,204,22,0.52); color: #ecfccb; }
-  .qlink.holo { border-color: rgba(56,189,248,0.34); color: #bae6fd; }
-  .qlink.amber { border-color: rgba(245,158,11,0.34); color: #fde68a; }
+  .qlink:hover {
+    background: rgba(132, 204, 22, 0.16);
+    border-color: rgba(132, 204, 22, 0.52);
+    color: #ecfccb;
+    transform: translateY(-1px);
+  }
+  .qlink.holo { border-color: rgba(56, 189, 248, 0.34); color: #bae6fd; }
+  .qlink.holo:hover { background: rgba(56, 189, 248, 0.16); border-color: rgba(56, 189, 248, 0.62); color: #fff; }
+  .qlink.amber { border-color: rgba(245, 158, 11, 0.34); color: #fde68a; }
+  .qlink.amber:hover { background: rgba(245, 158, 11, 0.16); border-color: rgba(245, 158, 11, 0.62); color: #fff; }
 
+  /* Center Chrome Stage */
   .stage {
     --agent-color: #84cc16;
     --agent-glow: rgba(132, 204, 22, 0.22);
     --agent-soft: rgba(132, 204, 22, 0.14);
-    flex: 1; width: 100%; max-width: 820px; margin: 0 auto; padding: 0 22px 24px;
-    display: flex; flex-direction: column; align-items: center; justify-content: center;
+    flex: 1;
+    width: 100%;
+    max-width: 820px;
+    margin: 0 auto;
+    padding: 0 22px 24px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    transition: all 0.25s ease;
   }
-  .stage.chat-active { justify-content: flex-start; padding-top: 8px; }
+  .stage.chat-active {
+    justify-content: flex-start;
+    padding-top: 8px;
+  }
 
+  /* Ghost Special Force Council Strip */
   @keyframes orbitSpin { from { transform: rotate(0deg); } to { transform: rotate(360deg); } }
   .council-strip {
-    display: flex; align-items: center; justify-content: center; gap: 14px;
-    margin-bottom: 18px; flex-wrap: wrap; transition: all 0.22s ease;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 14px;
+    margin-bottom: 18px;
+    flex-wrap: wrap;
+    transition: all 0.22s ease;
   }
   .stage.chat-active .council-strip {
-    gap: 8px; margin-bottom: 10px; width: 100%; justify-content: flex-start;
+    gap: 8px;
+    margin-bottom: 10px;
+    width: 100%;
+    justify-content: flex-start;
   }
   .bot-medallion {
-    position: relative; display: flex; flex-direction: column; align-items: center; gap: 6px;
-    padding: 8px 12px 7px; border-radius: 15px;
-    background: rgba(8, 17, 13, 0.56); border: 1px solid rgba(148, 198, 168, 0.12);
-    color: #93b0a0; cursor: pointer; opacity: 0.68;
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 6px;
+    padding: 8px 12px 7px;
+    border-radius: 15px;
+    background: rgba(8, 17, 13, 0.56);
+    border: 1px solid rgba(148, 198, 168, 0.12);
+    color: #93b0a0;
+    cursor: pointer;
+    opacity: 0.68;
     transition: transform 0.2s ease, opacity 0.2s ease, border-color 0.22s ease, background 0.22s ease, box-shadow 0.22s ease;
   }
   .stage.chat-active .bot-medallion {
-    flex-direction: row; padding: 4px 10px 4px 5px; border-radius: 999px; gap: 7px;
+    flex-direction: row;
+    padding: 4px 10px 4px 5px;
+    border-radius: 999px;
+    gap: 7px;
   }
   .bot-medallion:hover {
-    opacity: 0.96; transform: translateY(-2px);
-    border-color: var(--m-color, rgba(132, 204, 22, 0.48)); color: #fff;
+    opacity: 0.96;
+    transform: translateY(-2px);
+    border-color: var(--m-color, rgba(132, 204, 22, 0.48));
+    color: #fff;
   }
   .bot-medallion.active {
-    opacity: 1; transform: translateY(-2px);
+    opacity: 1;
+    transform: translateY(-2px);
     background: radial-gradient(circle at 50% 30%, var(--m-soft, rgba(132, 204, 22, 0.16)), rgba(6, 15, 11, 0.92));
     border-color: var(--m-color, #84cc16);
     box-shadow: 0 10px 28px rgba(0, 0, 0, 0.52), 0 0 22px var(--m-glow, rgba(132, 204, 22, 0.24));
     color: #fff;
   }
   .bot-orb {
-    position: relative; width: 50px; height: 50px; border-radius: 50%; padding: 2px;
-    background: rgba(4, 11, 8, 0.96); border: 1.5px solid rgba(148, 198, 168, 0.24);
+    position: relative;
+    width: 50px;
+    height: 50px;
+    border-radius: 50%;
+    padding: 2px;
+    background: rgba(4, 11, 8, 0.96);
+    border: 1.5px solid rgba(148, 198, 168, 0.24);
     transition: all 0.2s ease;
   }
   .stage.chat-active .bot-orb { width: 24px; height: 24px; padding: 1px; }
@@ -129,173 +231,490 @@ pub const HOME_HTML: &str = r##"<!DOCTYPE html>
     box-shadow: 0 0 16px var(--m-glow, rgba(132, 204, 22, 0.35));
   }
   .bot-medallion.active .bot-orb::after {
-    content: ''; position: absolute; inset: -5px; border-radius: 50%;
-    border: 1px dashed var(--m-color, #84cc16); opacity: 0.58;
-    animation: orbitSpin 12s linear infinite; pointer-events: none;
+    content: '';
+    position: absolute;
+    inset: -5px;
+    border-radius: 50%;
+    border: 1px dashed var(--m-color, #84cc16);
+    opacity: 0.58;
+    animation: orbitSpin 12s linear infinite;
+    pointer-events: none;
   }
   .stage.chat-active .bot-medallion.active .bot-orb::after { display: none; }
   .bot-orb img {
-    width: 100%; height: 100%; border-radius: 50%; object-fit: cover; display: block;
-    filter: saturate(0.8) brightness(0.88); transition: filter 0.2s ease;
+    width: 100%;
+    height: 100%;
+    border-radius: 50%;
+    object-fit: cover;
+    display: block;
+    filter: saturate(0.8) brightness(0.88);
+    transition: filter 0.2s ease;
   }
-  .bot-medallion:hover .bot-orb img, .bot-medallion.active .bot-orb img { filter: saturate(1.1) brightness(1.04); }
+  .bot-medallion:hover .bot-orb img,
+  .bot-medallion.active .bot-orb img { filter: saturate(1.1) brightness(1.04); }
   .bot-name { font-size: 11px; font-weight: 800; letter-spacing: 0.08em; line-height: 1; }
   .bot-role { font-size: 9.5px; color: #759685; letter-spacing: 0.03em; line-height: 1; }
   .bot-medallion.active .bot-role { color: #d1fae5; }
   .stage.chat-active .bot-role { display: none; }
 
   .msg-agent-head {
-    display: flex; align-items: center; gap: 8px;
-    margin-bottom: 8px; padding-bottom: 7px; border-bottom: 1px solid rgba(148, 198, 168, 0.14);
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin-bottom: 8px;
+    padding-bottom: 7px;
+    border-bottom: 1px solid rgba(148, 198, 168, 0.14);
   }
   .msg-agent-head img {
-    width: 24px; height: 24px; border-radius: 50%; object-fit: cover;
+    width: 24px;
+    height: 24px;
+    border-radius: 50%;
+    object-fit: cover;
     border: 1px solid rgba(132, 204, 22, 0.55);
   }
   .msg-agent-callsign { font-size: 11.5px; font-weight: 800; letter-spacing: 0.08em; }
   .msg-agent-tag {
-    margin-left: auto; font-size: 9.5px; padding: 2px 7px; border-radius: 999px;
-    background: rgba(16, 185, 129, 0.12); border: 1px solid rgba(16, 185, 129, 0.3); color: #6ee7b7;
+    margin-left: auto;
+    font-size: 9.5px;
+    padding: 2px 7px;
+    border-radius: 999px;
+    background: rgba(16, 185, 129, 0.12);
+    border: 1px solid rgba(16, 185, 129, 0.3);
+    color: #6ee7b7;
   }
+
+  /* Wordmark */
+  .hero-brand {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 10px;
+    margin-bottom: 28px;
+    text-align: center;
+    transition: all 0.22s ease;
+  }
+  .stage.chat-active .hero-brand {
+    flex-direction: row;
+    margin-bottom: 14px;
+    width: 100%;
+    justify-content: space-between;
+  }
+  .brand-lockup { display: flex; align-items: center; gap: 14px; }
+  .sigil {
+    width: 54px; height: 54px; border-radius: 16px;
+    display: grid; place-items: center;
+    font-size: 30px; font-weight: 900; color: var(--lime);
+    background: linear-gradient(145deg, rgba(132,204,22,0.20), rgba(16,185,129,0.08));
+    border: 1.5px solid rgba(132,204,22,0.52);
+    box-shadow: 0 0 36px rgba(132,204,22,0.22);
+    transition: all 0.2s ease;
+  }
+  .stage.chat-active .sigil { width: 32px; height: 32px; border-radius: 9px; font-size: 18px; }
+  .wordmark {
+    font-size: 46px;
+    font-weight: 800;
+    letter-spacing: 0.16em;
+    color: #f4fbf7;
+    line-height: 1;
+    transition: all 0.2s ease;
+  }
+  .stage.chat-active .wordmark { font-size: 19px; letter-spacing: 0.14em; }
+  .tagline {
+    font-size: 12px;
+    letter-spacing: 0.16em;
+    color: var(--muted);
+    font-weight: 600;
+  }
+  .stage.chat-active .tagline { display: none; }
+  .new-chat-btn {
+    display: none;
+    background: rgba(132,204,22,0.14);
+    color: var(--lime);
+    border: 1px solid rgba(132,204,22,0.45);
+    border-radius: 999px;
+    padding: 6px 13px;
+    font-size: 11.5px;
+    font-weight: 800;
+    cursor: pointer;
+  }
+  .new-chat-btn:hover { background: rgba(132,204,22,0.26); color: #fff; }
+  .stage.chat-active .new-chat-btn { display: inline-flex; align-items: center; gap: 6px; }
+
+  /* Google-Style Rounded Omnibox */
+  .omnibox-wrap { width: 100%; max-width: 740px; }
+  .stage.chat-active .omnibox-wrap { max-width: 100%; }
+  .omnibox {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    background: rgba(11, 20, 15, 0.94);
+    border: 1.5px solid rgba(148, 198, 168, 0.28);
+    border-radius: 999px;
+    padding: 7px 9px 7px 18px;
+    box-shadow: 0 12px 38px rgba(0, 0, 0, 0.45), 0 0 0 1px rgba(132,204,22,0.05);
+    transition: border-color 0.18s ease, box-shadow 0.18s ease, background 0.18s ease;
+  }
+  .omnibox:focus-within {
+    background: rgba(13, 25, 18, 0.98);
+    border-color: var(--agent-color, #84cc16);
+    box-shadow: 0 14px 44px rgba(0, 0, 0, 0.55), 0 0 28px var(--agent-glow, rgba(132, 204, 22, 0.22));
+  }
+  .omnibox.mode-uri:focus-within {
+    border-color: rgba(56, 189, 248, 0.72);
+    box-shadow: 0 14px 44px rgba(0, 0, 0, 0.55), 0 0 28px rgba(56, 189, 248, 0.18);
+  }
+  .omni-icon {
+    font-size: 18px;
+    color: var(--agent-color, #84cc16);
+    user-select: none;
+    flex-shrink: 0;
+    width: 22px;
+    text-align: center;
+  }
+  .omnibox.mode-uri .omni-icon { color: var(--holo); }
+  .omnibox input {
+    flex: 1;
+    background: transparent;
+    border: none;
+    outline: none;
+    color: #fff;
+    font-size: 15.5px;
+    padding: 9px 4px;
+    min-width: 0;
+  }
+  .omnibox input::placeholder { color: #6f8b7b; }
+  .omni-submit {
+    border: none;
+    border-radius: 999px;
+    padding: 10px 18px;
+    font-size: 12.5px;
+    font-weight: 800;
+    letter-spacing: 0.04em;
+    cursor: pointer;
+    background: linear-gradient(135deg, var(--agent-color, #84cc16), #10b981);
+    color: #031108;
+    flex-shrink: 0;
+    transition: transform 0.12s ease, opacity 0.15s ease, background 0.2s ease;
+  }
+  .omni-submit:hover { transform: translateY(-1px); opacity: 0.95; }
+  .omni-submit:disabled { opacity: 0.45; cursor: not-allowed; transform: none; }
+  .omnibox.mode-uri .omni-submit {
+    background: linear-gradient(135deg, #38bdf8, #0ea5e9);
+    color: #02121c;
+  }
+
+  .omni-hint {
+    margin-top: 10px;
+    text-align: center;
+    font-size: 11.5px;
+    color: #6b8777;
+  }
+  .stage.chat-active .omni-hint { display: none; }
+
+  /* Suggested starter prompt pills & live Zero-IP Ghost Tool pills */
   .prompts-row {
-    margin-top: 16px; display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; max-width: 740px;
+    margin-top: 16px;
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 8px;
+    max-width: 740px;
   }
-  .stage.chat-active .prompts-row { margin-top: 8px; max-width: 100%; justify-content: flex-start; }
+  .stage.chat-active .prompts-row {
+    margin-top: 8px;
+    max-width: 100%;
+    justify-content: flex-start;
+  }
   .stage.chat-active .prompt-chip:not(.tool-chip) { display: none; }
   .prompt-chip {
-    display: inline-flex; align-items: center; gap: 6px;
-    background: rgba(12, 23, 17, 0.78); border: 1px solid var(--border); color: #b7d2c2;
-    border-radius: 999px; padding: 7px 14px; font-size: 12px; cursor: pointer; transition: all 0.15s ease;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    background: rgba(12, 23, 17, 0.78);
+    border: 1px solid var(--border);
+    color: #b7d2c2;
+    border-radius: 999px;
+    padding: 7px 14px;
+    font-size: 12px;
+    cursor: pointer;
+    transition: all 0.15s ease;
   }
-  .prompt-chip:hover { background: rgba(132, 204, 22, 0.13); border-color: var(--agent-color, #84cc16); color: #fff; }
+  .prompt-chip:hover {
+    background: rgba(132, 204, 22, 0.13);
+    border-color: var(--agent-color, #84cc16);
+    color: #fff;
+  }
   .prompt-chip.tool-chip {
     border-color: var(--agent-glow, rgba(132, 204, 22, 0.38));
     background: linear-gradient(135deg, var(--agent-soft, rgba(132, 204, 22, 0.14)), rgba(8, 17, 13, 0.88));
-    color: #ecfdf5; font-weight: 700;
+    color: #ecfdf5;
+    font-weight: 700;
   }
   .prompt-chip.tool-chip .t-dot {
     width: 6px; height: 6px; border-radius: 50%;
-    background: var(--agent-color, #84cc16); box-shadow: 0 0 8px var(--agent-color, #84cc16);
+    background: var(--agent-color, #84cc16);
+    box-shadow: 0 0 8px var(--agent-color, #84cc16);
   }
   .tool-card-title { font-size: 10.5px; font-weight: 800; letter-spacing: 0.1em; color: var(--agent-color, #84cc16); margin-bottom: 6px; }
   .tool-metrics { display: grid; grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); gap: 7px; margin: 10px 0; }
-  .tool-metric { background: rgba(3, 9, 6, 0.88); border: 1px solid rgba(148, 198, 168, 0.16); border-radius: 10px; padding: 7px 10px; }
+  .tool-metric {
+    background: rgba(3, 9, 6, 0.88);
+    border: 1px solid rgba(148, 198, 168, 0.16);
+    border-radius: 10px;
+    padding: 7px 10px;
+  }
   .tool-metric-lbl { font-size: 9px; letter-spacing: 0.08em; color: #759685; margin-bottom: 2px; }
   .tool-metric-val { font-size: 12.5px; font-weight: 800; color: #e2f5ea; word-break: break-word; }
   .tool-metric-val.lime { color: #bef264; }
   .tool-metric-val.cyan { color: #7dd3fc; }
   .tool-metric-val.amber { color: #fcd34d; }
-  .tool-snap-wrap { margin: 10px 0; border-radius: 12px; overflow: hidden; border: 1px solid var(--agent-glow, rgba(132, 204, 22, 0.42)); background: #020604; }
+  .tool-snap-wrap {
+    margin: 10px 0;
+    border-radius: 12px;
+    overflow: hidden;
+    border: 1px solid var(--agent-glow, rgba(132, 204, 22, 0.42));
+    background: #020604;
+    position: relative;
+  }
   .tool-snap-wrap img { display: block; width: 100%; max-height: 360px; object-fit: contain; }
   .tool-list { display: flex; flex-direction: column; gap: 6px; margin: 8px 0; }
   .tool-row {
     display: flex; align-items: center; justify-content: space-between; gap: 8px;
-    padding: 7px 10px; border-radius: 9px; background: rgba(4, 11, 8, 0.88);
-    border: 1px solid rgba(148, 198, 168, 0.16); font-size: 11.5px; color: #d1fae5; text-decoration: none;
+    padding: 7px 10px; border-radius: 9px;
+    background: rgba(4, 11, 8, 0.88); border: 1px solid rgba(148, 198, 168, 0.16);
+    font-size: 11.5px; color: #d1fae5; text-decoration: none;
   }
   .tool-row:hover { border-color: var(--agent-color, #84cc16); color: #fff; }
   .tool-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
-  .typing { display: inline-flex; align-items: center; gap: 8px; color: #a7f3d0; font-size: 12.5px; }
-  .pulse { width: 8px; height: 8px; border-radius: 50%; background: var(--lime); animation: pulseAnim 1.1s infinite ease-in-out; }
-  @keyframes pulseAnim { 0%, 100% { opacity: 0.3; transform: scale(0.85); } 50% { opacity: 1; transform: scale(1.2); } }
 
-  .hero-brand {
-    display: flex; flex-direction: column; align-items: center; gap: 10px;
-    margin-bottom: 24px; text-align: center;
-  }
-  .stage.chat-active .hero-brand {
-    flex-direction: row; margin-bottom: 14px; width: 100%; justify-content: space-between;
-  }
-  .brand-lockup { display: flex; align-items: center; gap: 14px; }
-  .wordmark { font-size: 46px; font-weight: 800; letter-spacing: 0.16em; color: #f4fbf7; line-height: 1; }
-  .stage.chat-active .wordmark { font-size: 19px; }
-  .tagline { font-size: 12px; letter-spacing: 0.14em; color: var(--muted); font-weight: 600; }
-  .stage.chat-active .tagline { display: none; }
-  .new-chat-btn {
-    display: none; background: rgba(132,204,22,0.14); color: var(--lime);
-    border: 1px solid rgba(132,204,22,0.45); border-radius: 999px;
-    padding: 6px 13px; font-size: 11.5px; font-weight: 800; cursor: pointer;
-  }
-  .stage.chat-active .new-chat-btn { display: inline-flex; align-items: center; gap: 6px; }
-
-  .omnibox-wrap { width: 100%; max-width: 740px; }
-  .stage.chat-active .omnibox-wrap { max-width: 100%; }
-  .omnibox {
-    display: flex; align-items: center; gap: 10px;
-    background: rgba(11, 20, 15, 0.94); border: 1.5px solid rgba(148,198,168,0.28);
-    border-radius: 999px; padding: 7px 9px 7px 18px;
-    box-shadow: 0 12px 38px rgba(0,0,0,0.45); transition: border-color 0.18s ease, box-shadow 0.18s ease;
-  }
-  .omnibox:focus-within { border-color: var(--agent-color, #84cc16); box-shadow: 0 14px 44px rgba(0,0,0,0.55), 0 0 28px var(--agent-glow, rgba(132,204,22,0.22)); }
-  .omnibox.mode-uri:focus-within { border-color: rgba(56,189,248,0.72); box-shadow: 0 14px 44px rgba(0,0,0,0.55), 0 0 28px rgba(56,189,248,0.18); }
-  .omni-icon { font-size: 18px; color: var(--agent-color, #84cc16); width: 22px; text-align: center; flex-shrink: 0; }
-  .omnibox.mode-uri .omni-icon { color: var(--holo); }
-  .omnibox input { flex: 1; background: transparent; border: none; outline: none; color: #fff; font-size: 15.5px; padding: 9px 4px; min-width: 0; }
-  .omnibox input::placeholder { color: #6f8b7b; }
-  .omni-submit {
-    border: none; border-radius: 999px; padding: 10px 18px; font-size: 12.5px; font-weight: 800;
-    cursor: pointer; background: linear-gradient(135deg, var(--agent-color, #84cc16), #10b981); color: #031108; flex-shrink: 0;
-    transition: transform 0.12s ease, opacity 0.15s ease, background 0.2s ease;
-  }
-  .omnibox.mode-uri .omni-submit { background: linear-gradient(135deg, #38bdf8, #0ea5e9); color: #02121c; }
-  .omni-hint { margin-top: 10px; text-align: center; font-size: 11.5px; color: #6b8777; }
-  .stage.chat-active .omni-hint { display: none; }
-
+  /* Bottom Glass Ghost Dock & Cryptographic Footer */
   .bottom-dock-wrap {
-    width: 100%; padding: 8px 20px 14px;
-    display: flex; flex-direction: column; align-items: center; gap: 10px;
-    z-index: 10; margin-top: auto;
+    width: 100%;
+    padding: 8px 20px 14px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 10px;
+    z-index: 10;
+    margin-top: auto;
   }
+  body.chat-mode .bottom-dock-wrap { padding-top: 4px; padding-bottom: 10px; }
   .ghost-dock {
-    display: inline-flex; align-items: center; justify-content: center; flex-wrap: wrap; gap: 6px;
-    padding: 8px 12px; border-radius: 20px;
-    background: rgba(7, 16, 12, 0.94); border: 1px solid rgba(148, 198, 168, 0.22);
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex-wrap: wrap;
+    gap: 6px;
+    padding: 8px 12px;
+    border-radius: 20px;
+    background: rgba(7, 16, 12, 0.94);
+    border: 1px solid rgba(148, 198, 168, 0.22);
     box-shadow: 0 14px 36px rgba(0, 0, 0, 0.52), inset 0 1px 0 rgba(255, 255, 255, 0.05);
   }
   .dock-item {
-    min-width: 82px; padding: 7px 10px 6px; border-radius: 13px;
-    display: flex; flex-direction: column; align-items: center; gap: 5px;
-    cursor: pointer; background: transparent; border: 1px solid transparent;
-    color: #cfe4d7; text-decoration: none;
+    min-width: 78px;
+    padding: 7px 10px 6px;
+    border-radius: 13px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 5px;
+    cursor: pointer;
+    background: transparent;
+    border: 1px solid transparent;
+    color: #cfe4d7;
+    text-decoration: none;
     transition: transform 0.16s ease, background 0.16s ease, border-color 0.16s ease, color 0.16s ease;
   }
   .dock-item:hover {
-    transform: translateY(-4px); background: rgba(132, 204, 22, 0.13);
-    border-color: rgba(132, 204, 22, 0.42); color: #fff;
+    transform: translateY(-4px);
+    background: rgba(132, 204, 22, 0.13);
+    border-color: rgba(132, 204, 22, 0.42);
+    color: #fff;
   }
   .dock-icon {
-    width: 40px; height: 40px; border-radius: 12px; display: grid; place-items: center;
-    font-size: 18px; background: rgba(14, 27, 20, 0.96); border: 1px solid rgba(148, 198, 168, 0.22);
-    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.35); overflow: hidden;
+    width: 40px; height: 40px; border-radius: 12px;
+    display: grid; place-items: center;
+    font-size: 18px;
+    background: rgba(14, 27, 20, 0.96);
+    border: 1px solid rgba(148, 198, 168, 0.22);
+    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.35);
+    overflow: hidden;
   }
-  .dock-item:hover .dock-icon { border-color: rgba(132, 204, 22, 0.58); }
-  .dock-label { font-size: 10.5px; font-weight: 700; text-align: center; line-height: 1.15; }
+  .dock-item:hover .dock-icon { border-color: rgba(132, 204, 22, 0.58); box-shadow: 0 6px 18px rgba(132, 204, 22, 0.18); }
+  .dock-label { font-size: 10.5px; font-weight: 700; text-align: center; line-height: 1.15; letter-spacing: 0.02em; }
   .crypto-footer {
-    max-width: 820px; text-align: center; font-size: 10.5px; line-height: 1.45;
-    color: #7ca390; padding: 4px 14px; border-radius: 999px;
-    background: rgba(10, 22, 16, 0.62); border: 1px solid rgba(16, 185, 129, 0.22);
+    max-width: 820px;
+    text-align: center;
+    font-size: 10.5px;
+    line-height: 1.45;
+    color: #7ca390;
+    letter-spacing: 0.02em;
+    padding: 4px 14px;
+    border-radius: 999px;
+    background: rgba(10, 22, 16, 0.62);
+    border: 1px solid rgba(16, 185, 129, 0.22);
   }
   .crypto-footer strong { color: #a7f3d0; font-weight: 700; }
 
-  .chat-thread { display: none; width: 100%; margin-top: 18px; flex-direction: column; gap: 14px; padding-bottom: 24px; }
+  /* Sovereign AI Conversation Thread */
+  .chat-thread {
+    display: none;
+    width: 100%;
+    margin-top: 18px;
+    flex-direction: column;
+    gap: 14px;
+    padding-bottom: 24px;
+  }
   .stage.chat-active .chat-thread { display: flex; }
-  .msg { display: flex; flex-direction: column; gap: 6px; max-width: 100%; }
-  .msg.user { align-items: flex-end; }
-  .msg.assistant, .msg.error { align-items: flex-start; }
-  .bubble { padding: 13px 17px; border-radius: 16px; font-size: 14.5px; line-height: 1.6; max-width: 92%; word-break: break-word; }
-  .msg.user .bubble { background: rgba(132,204,22,0.16); border: 1px solid rgba(132,204,22,0.42); color: #f4fee8; }
-  .msg.assistant .bubble { background: var(--surface); border: 1px solid var(--border); color: #ecf7f0; width: 100%; }
-  .msg.error .bubble { background: rgba(127,29,29,0.25); border: 1px solid rgba(248,113,113,0.45); color: #fecaca; }
-  .bubble code { font-family: ui-monospace, monospace; font-size: 12.5px; background: rgba(2,8,5,0.85); padding: 1px 5px; border-radius: 5px; color: #bae6fd; }
-  .provenance { display: flex; flex-wrap: wrap; gap: 8px; font-size: 10.5px; color: #7ea18d; }
-  .provenance span { background: rgba(10,20,14,0.85); border: 1px solid rgba(148,198,168,0.16); border-radius: 999px; padding: 2px 8px; }
-  .provenance span.hi { color: #bef264; border-color: rgba(132,204,22,0.32); }
 
-  .drawer-backdrop { position: fixed; inset: 0; background: rgba(2,6,4,0.78); display: none; justify-content: flex-end; z-index: 100; }
+  .msg {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    max-width: 100%;
+  }
+  .msg.user { align-items: flex-end; }
+  .msg.assistant { align-items: flex-start; }
+
+  .bubble {
+    padding: 13px 17px;
+    border-radius: 16px;
+    font-size: 14.5px;
+    line-height: 1.6;
+    max-width: 92%;
+    word-break: break-word;
+  }
+  .msg.user .bubble {
+    background: rgba(132, 204, 22, 0.16);
+    border: 1px solid rgba(132, 204, 22, 0.42);
+    color: #f4fee8;
+    border-bottom-right-radius: 5px;
+  }
+  .msg.assistant .bubble {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    color: #ecf7f0;
+    border-bottom-left-radius: 5px;
+    width: 100%;
+  }
+  .msg.error .bubble {
+    background: rgba(127, 29, 29, 0.25);
+    border: 1px solid rgba(248, 113, 113, 0.45);
+    color: #fecaca;
+  }
+  .bubble p { margin-bottom: 8px; }
+  .bubble p:last-child { margin-bottom: 0; }
+  .bubble ul { margin: 6px 0 8px 20px; }
+  .bubble li { margin-bottom: 4px; }
+  .bubble code {
+    font-family: ui-monospace, 'JetBrains Mono', SFMono-Regular, Menlo, monospace;
+    font-size: 12.5px;
+    background: rgba(2, 8, 5, 0.85);
+    border: 1px solid rgba(148, 198, 168, 0.2);
+    border-radius: 5px;
+    padding: 1px 5px;
+    color: #bae6fd;
+  }
+  .bubble pre {
+    background: rgba(2, 7, 4, 0.94);
+    border: 1px solid rgba(56, 189, 248, 0.28);
+    border-radius: 10px;
+    padding: 12px;
+    margin: 8px 0;
+    overflow-x: auto;
+  }
+  .bubble pre code { background: none; border: none; padding: 0; color: #d1fae5; }
+
+  .think-box {
+    margin-bottom: 10px;
+    background: rgba(2, 8, 5, 0.72);
+    border: 1px solid rgba(167, 139, 250, 0.30);
+    border-radius: 10px;
+    padding: 8px 12px;
+    font-size: 12px;
+    color: #c4b5fd;
+  }
+  .think-box summary { cursor: pointer; font-weight: 700; user-select: none; }
+  .think-box pre {
+    margin-top: 8px;
+    white-space: pre-wrap;
+    background: transparent;
+    border: none;
+    padding: 0;
+    color: #ddd6fe;
+    font-size: 11.5px;
+  }
+
+  .provenance {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    font-size: 10.5px;
+    color: #7ea18d;
+    padding-left: 4px;
+  }
+  .provenance span {
+    background: rgba(10, 20, 14, 0.85);
+    border: 1px solid rgba(148, 198, 168, 0.16);
+    border-radius: 999px;
+    padding: 2px 8px;
+  }
+  .provenance span.hi { color: #bef264; border-color: rgba(132, 204, 22, 0.32); }
+
+  .typing {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    color: #a7f3d0;
+    font-size: 12.5px;
+  }
+  .pulse {
+    width: 8px; height: 8px; border-radius: 50%;
+    background: var(--lime);
+    animation: pulseAnim 1.1s infinite ease-in-out;
+  }
+  @keyframes pulseAnim {
+    0%, 100% { opacity: 0.3; transform: scale(0.85); }
+    50% { opacity: 1; transform: scale(1.2); }
+  }
+
+  /* Collapsible Nodes & Wire Drawer */
+  .drawer-backdrop {
+    position: fixed; inset: 0;
+    background: rgba(2, 6, 4, 0.78);
+    display: none;
+    justify-content: flex-end;
+    z-index: 100;
+  }
   .drawer-backdrop.open { display: flex; }
-  .drawer { width: min(560px, 94vw); height: 100%; background: #060d09; border-left: 1px solid rgba(132,204,22,0.35); padding: 20px 22px; overflow-y: auto; display: flex; flex-direction: column; gap: 16px; }
-  .drawer-head { display: flex; justify-content: space-between; align-items: center; border-bottom: 1px solid var(--border); padding-bottom: 12px; }
-  .peer-card { background: var(--surface2); border: 1px solid var(--border); border-radius: 12px; padding: 13px 14px; display: flex; flex-direction: column; gap: 8px; }
+  .drawer {
+    width: min(560px, 94vw);
+    height: 100%;
+    background: #060d09;
+    border-left: 1px solid rgba(132, 204, 22, 0.35);
+    padding: 20px 22px;
+    overflow-y: auto;
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+    box-shadow: -12px 0 42px rgba(0, 0, 0, 0.65);
+  }
+  .drawer-head {
+    display: flex; justify-content: space-between; align-items: center;
+    border-bottom: 1px solid var(--border); padding-bottom: 12px;
+  }
+  .drawer h2 { font-size: 16px; font-weight: 800; letter-spacing: 0.08em; }
+  .peer-card {
+    background: var(--surface2);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 13px 14px;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+  .peer-card h3 { font-size: 14px; font-weight: 800; color: #fff; }
   .ironman-hud {
     position: relative;
     background: radial-gradient(circle at 50% 0%, rgba(56, 189, 248, 0.12), rgba(3, 10, 7, 0.96) 72%);
@@ -310,20 +729,35 @@ pub const HOME_HTML: &str = r##"<!DOCTYPE html>
     display: flex; align-items: center; justify-content: space-between; gap: 8px;
     border-bottom: 1px solid rgba(56, 189, 248, 0.22); padding-bottom: 8px;
   }
-  .hud-grid { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 7px; }
+  .hud-grid {
+    display: grid;
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+    gap: 7px;
+  }
   .hud-tile {
     background: rgba(2, 8, 5, 0.92);
     border: 1px solid rgba(148, 198, 168, 0.22);
     border-radius: 10px;
     padding: 8px 4px 7px;
-    display: flex; flex-direction: column; align-items: center; gap: 4px; text-align: center;
-    cursor: pointer; transition: border-color .15s ease, transform .15s ease, background .15s ease;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 4px;
+    text-align: center;
+    cursor: pointer;
+    transition: border-color .15s ease, transform .15s ease, background .15s ease;
   }
   .hud-tile:hover { border-color: rgba(56, 189, 248, 0.72); transform: translateY(-1px); }
   .hud-tile.active { background: rgba(56, 189, 248, 0.14); border-color: #38bdf8; }
+  .hud-tile svg { width: 28px; height: 28px; display: block; }
   .hud-lbl { font-size: 8.5px; font-weight: 800; letter-spacing: 0.06em; color: #cbd5e1; }
   .hud-cnt { font-size: 11px; font-weight: 800; color: #7dd3fc; }
-  .tron-svg-wrap { background: #020705; border: 1px solid rgba(56, 189, 248, 0.28); border-radius: 10px; overflow: hidden; }
+  .tron-svg-wrap {
+    background: #020705;
+    border: 1px solid rgba(56, 189, 248, 0.28);
+    border-radius: 10px;
+    overflow: hidden;
+  }
   .tron-node { cursor: pointer; }
   .tron-node:hover rect, .tron-node:hover circle, .tron-node:hover polygon { stroke-width: 2.2; }
   .cat-pill {
@@ -331,11 +765,55 @@ pub const HOME_HTML: &str = r##"<!DOCTYPE html>
     font-size: 9.5px; font-weight: 800; letter-spacing: 0.06em;
     padding: 2px 7px; border-radius: 6px; border: 1px solid;
   }
-  .hash-box { background: rgba(2,7,4,0.92); border: 1px solid rgba(56,189,248,0.25); border-radius: 7px; padding: 5px 8px; font-size: 11px; color: #bae6fd; word-break: break-all; }
+  .hash-box {
+    background: rgba(2, 7, 4, 0.92);
+    border: 1px solid rgba(56, 189, 248, 0.25);
+    border-radius: 7px;
+    padding: 5px 8px;
+    font-size: 11px;
+    color: #bae6fd;
+    word-break: break-all;
+  }
   .stats-row { display: flex; justify-content: space-between; font-size: 11px; color: var(--muted); }
   .card-actions { display: flex; flex-wrap: wrap; gap: 7px; }
-  .btn-sm { background: rgba(132,204,22,0.15); color: var(--lime); border: 1px solid rgba(132,204,22,0.45); border-radius: 7px; padding: 6px 11px; font-size: 11px; font-weight: 800; cursor: pointer; }
+  .btn-sm {
+    background: rgba(132, 204, 22, 0.15);
+    color: var(--lime);
+    border: 1px solid rgba(132, 204, 22, 0.45);
+    border-radius: 7px;
+    padding: 6px 11px;
+    font-size: 11px;
+    font-weight: 800;
+    cursor: pointer;
+  }
+  .btn-sm:hover { background: rgba(132, 204, 22, 0.28); color: #fff; }
+  .btn-sm.holo { background: rgba(56,189,248,0.13); color: #bae6fd; border-color: rgba(56,189,248,0.42); }
   .btn-sm.amber { background: rgba(245,158,11,0.13); color: #fcd34d; border-color: rgba(245,158,11,0.42); }
+  .probe-box {
+    display: flex; flex-direction: column; gap: 8px;
+    border-top: 1px solid var(--border); padding-top: 14px;
+  }
+  .probe-box input {
+    background: rgba(2, 8, 5, 0.92);
+    border: 1px solid var(--border);
+    color: #fff;
+    border-radius: 8px;
+    padding: 8px 10px;
+    font-size: 11.5px;
+    outline: none;
+  }
+  .probe-out {
+    background: rgba(1, 6, 3, 0.96);
+    border: 1px solid rgba(167, 139, 250, 0.30);
+    border-radius: 9px;
+    padding: 10px;
+    font-size: 11px;
+    color: #e0f2fe;
+    max-height: 200px;
+    overflow: auto;
+    white-space: pre-wrap;
+    word-break: break-word;
+  }
 </style>
 </head>
 <body>
@@ -343,18 +821,34 @@ pub const HOME_HTML: &str = r##"<!DOCTYPE html>
     <div class="top-left">
       <span class="status-chip waiting" id="npu-chip">
         <span class="dot"></span>
-        <span id="npu-status-text">LOCAL AI PEER · OPTIONAL</span>
+        <span id="npu-status-text">VENTUNO Q NPU · LINKING...</span>
       </span>
       <span class="status-chip">0 HTTP PORTS</span>
       <span class="status-chip" id="ifac-chip">IFAC: OFF</span>
       <span class="status-chip" style="border-color:rgba(56,189,248,0.48);background:rgba(56,189,248,0.12);color:#bae6fd;" title="Synced with GitHub Cargo.toml + Git commit SHA">{{BIFROST_BUILD_TAG}}</span>
     </div>
     <div class="top-right">
-      <button type="button" class="top-btn mono" onclick="openZen()" style="border-color:rgba(56,189,248,0.5);color:#7dd3fc;" title="Read The Zen of BIFROST — Mantra & Manifesto">ᛉ ZEN</button>
-      <button type="button" class="top-btn mono" id="think-toggle" onclick="toggleThinking()">🧠 THINK: OFF</button>
-      <button type="button" class="top-btn mono" onclick="openQrScanner()" style="border-color:rgba(132,204,22,0.55);color:#bef264;">📷 SCAN QR</button>
-      <button type="button" class="top-btn mono" id="contacts-btn" onclick="openContacts()" style="border-color:rgba(132,204,22,0.5);color:#d9f99d;" title="Pair another BIFROST device (1-QR Realm sync) or view saved Ghost servers">⚡ PAIR DEVICE</button>
-      <button type="button" class="top-btn mono" id="nodes-btn" onclick="openDrawer()">📡 NODES (0)</button>
+      <button type="button" class="top-btn mono" onclick="openZen()" style="border-color:rgba(56,189,248,0.5);color:#7dd3fc;" title="Read The Zen of BIFROST — Mantra & Manifesto">
+        ᛉ ZEN
+      </button>
+      <button type="button" class="top-btn mono" id="think-toggle" onclick="toggleThinking()" title="Toggle Qwen3-4B deep reasoning trace">
+        🧠 THINK: OFF
+      </button>
+      <button type="button" class="top-btn mono" onclick="openQrScanner()" style="border-color:rgba(132,204,22,0.55);color:#bef264;">
+        📷 SCAN QR
+      </button>
+      <button type="button" class="top-btn mono" id="usb-key-btn" onclick="openUsbVault()" style="border-color:rgba(245,158,11,0.55);color:#fcd34d;" title="Unlock IronPass IPK1 USB Key & Encrypted Drive in RAM">
+        🔑 USB KEY
+      </button>
+      <a class="top-btn mono" href="bifrost://home/usb-vault" style="text-decoration:none;border-color:rgba(16,185,129,0.55);color:#6ee7b7;" title="Open Full-Screen Sessrumnir Encrypted USB Vault">
+        🏰 USB VAULT
+      </a>
+      <button type="button" class="top-btn mono" id="contacts-btn" onclick="openContacts()" style="border-color:rgba(132,204,22,0.5);color:#d9f99d;" title="Pair another BIFROST device (1-QR Realm sync) or view saved Ghost servers">
+        ⚡ PAIR DEVICE
+      </button>
+      <button type="button" class="top-btn mono" id="nodes-btn" onclick="openDrawer()">
+        📡 NODES (0)
+      </button>
     </div>
   </header>
 
@@ -414,23 +908,35 @@ pub const HOME_HTML: &str = r##"<!DOCTYPE html>
     <section class="chat-thread" id="chat-thread" aria-live="polite"></section>
   </main>
 
-  <footer class="bottom-dock-wrap">
-    <nav class="ghost-dock" id="quickbar" aria-label="Native Ghost Apps">
-      <a class="dock-item" href="bifrost://home/showcase">
+  <footer class="bottom-dock-wrap" id="bottom-dock-wrap">
+    <nav class="ghost-dock" id="shortcuts" aria-label="Native Ghost Apps">
+      <a class="dock-item" href="bifrost://9229b16d5c1b1a3435d842e9a595e1f2/">
+        <div class="dock-icon"><img src="bifrost://home/icons/huginn.png" alt="Huginn" style="width:36px;height:36px;border-radius:10px;" /></div>
+        <div class="dock-label">Huginn</div>
+      </a>
+      <a class="dock-item" href="bifrost://646f21f37516483534ee65dd42f7d08f/">
+        <div class="dock-icon"><img src="bifrost://home/icons/ironpass.png" alt="IronPass Forge" style="width:36px;height:36px;border-radius:10px;" /></div>
+        <div class="dock-label">Forge</div>
+      </a>
+      <a class="dock-item" href="bifrost://7b940270ec9ce7685a533112fd603723/">
         <div class="dock-icon"><img src="bifrost://home/icons/citadel.png" alt="Microsite" style="width:36px;height:36px;border-radius:10px;" /></div>
         <div class="dock-label">Microsite</div>
       </a>
-      <a class="dock-item" href="ironpass://local-demo/dpp/battery-01">
-        <div class="dock-icon"><img src="bifrost://home/icons/ironpass.png" alt="Battery DPP" style="width:36px;height:36px;border-radius:10px;" /></div>
-        <div class="dock-label">Battery DPP</div>
+      <a class="dock-item" href="bifrost://7b940270ec9ce7685a533112fd603723/sess/">
+        <div class="dock-icon"><img src="bifrost://home/icons/bifrost.png" alt="Sessrumnir" style="width:36px;height:36px;border-radius:10px;" /></div>
+        <div class="dock-label">Sessrumnir</div>
       </a>
-      <a class="dock-item" href="ironpass://local-demo/dpp/drone-01">
-        <div class="dock-icon">🛸</div>
-        <div class="dock-label">UAV DPP</div>
+      <a class="dock-item" href="ironpass://7b940270ec9ce7685a533112fd603723/dpp/drone-01">
+        <div class="dock-icon">📜</div>
+        <div class="dock-label">DPP Ledger</div>
       </a>
       <a class="dock-item" href="bifrost://home/qr-sheet">
         <div class="dock-icon">🖨️</div>
         <div class="dock-label">QR Tags</div>
+      </a>
+      <a class="dock-item" href="bifrost://home/usb-vault" title="Full-Screen Sessrumnir Encrypted USB Vault">
+        <div class="dock-icon">🔑</div>
+        <div class="dock-label">USB Vault</div>
       </a>
       <button type="button" class="dock-item" onclick="openDrawer()">
         <div class="dock-icon">📡</div>
@@ -442,10 +948,11 @@ pub const HOME_HTML: &str = r##"<!DOCTYPE html>
     </div>
   </footer>
 
+  <!-- Slide-over Reticulum Nodes & Wire Inspector Drawer -->
   <div class="drawer-backdrop" id="drawer-backdrop" onclick="if(event.target===this) closeDrawer()">
     <aside class="drawer">
       <div class="drawer-head">
-        <h2 class="mono" style="font-size:15px;">📡 DISCOVERED RETICULUM NODES</h2>
+        <h2 class="mono">📡 RETICULUM MESH NODES</h2>
         <button type="button" class="top-btn mono" onclick="closeDrawer()">✕ CLOSE</button>
       </div>
       <div class="mono" style="font-size:11px; color:var(--muted);" id="listen-info">Scanning Reticulum announces...</div>
@@ -467,22 +974,27 @@ pub const HOME_HTML: &str = r##"<!DOCTYPE html>
         </div>
         <div class="tron-svg-wrap">
           <svg viewBox="0 0 500 184" width="100%" style="display:block;height:auto;" aria-label="Reticulum Ironman TRON Mesh Topology">
+            <!-- TRON Perspective Grid -->
             <g stroke="rgba(56,189,248,0.08)" stroke-width="1">
               <line x1="0" y1="46" x2="500" y2="46"/><line x1="0" y1="92" x2="500" y2="92"/><line x1="0" y1="138" x2="500" y2="138"/>
               <line x1="100" y1="0" x2="100" y2="184"/><line x1="200" y1="0" x2="200" y2="184"/><line x1="300" y1="0" x2="300" y2="184"/><line x1="400" y1="0" x2="400" y2="184"/>
             </g>
+            <!-- HUD Corner Brackets -->
             <path d="M8 20V8h12M492 20V8h-12M8 164v12h12M492 164v12h-12" stroke="#38bdf8" stroke-width="1.5" fill="none" opacity="0.65"/>
+            <!-- Circuit Traces from Reticulum Core (250, 82) -->
             <polyline points="222,70 155,40 120,40" stroke="#38bdf8" stroke-width="1.6" fill="none" opacity="0.75"/>
             <polyline points="278,70 345,40 380,40" stroke="#c084fc" stroke-width="1.6" fill="none" opacity="0.75"/>
             <polyline points="222,94 155,134 120,134" stroke="#10b981" stroke-width="1.6" fill="none" opacity="0.75"/>
             <polyline points="278,94 345,134 380,134" stroke="#f59e0b" stroke-width="1.6" fill="none" opacity="0.75"/>
             <line x1="250" y1="112" x2="250" y2="146" stroke="#7dd3fc" stroke-width="1.6" stroke-dasharray="4 3" opacity="0.8"/>
+            <!-- Center Arc-Reactor Core -->
             <g class="tron-node" onclick="setMeshFilter('all')">
               <circle cx="250" cy="82" r="32" stroke="#38bdf8" stroke-width="1.2" stroke-dasharray="5 3" fill="rgba(56,189,248,0.06)"/>
               <circle cx="250" cy="82" r="24" stroke="#84cc16" stroke-width="1.6" fill="rgba(2,12,8,0.92)"/>
               <polygon points="250,67 263,90 237,90" stroke="#e0f2fe" stroke-width="1.3" fill="rgba(56,189,248,0.18)"/>
               <text x="250" y="102" text-anchor="middle" fill="#bef264" font-family="monospace" font-size="7.5" font-weight="800">RNS CORE</text>
             </g>
+            <!-- 1. SPARKS (ESP32 / LoRa) -->
             <g class="tron-node" onclick="setMeshFilter('spark')">
               <rect x="16" y="18" width="104" height="44" rx="7" stroke="#38bdf8" stroke-width="1.4" fill="rgba(4,16,24,0.92)"/>
               <rect x="24" y="29" width="16" height="16" rx="3" stroke="#38bdf8" stroke-width="1.3" fill="rgba(56,189,248,0.16)"/>
@@ -491,14 +1003,16 @@ pub const HOME_HTML: &str = r##"<!DOCTYPE html>
               <text x="46" y="45" fill="#7dd3fc" font-family="monospace" font-size="7.5">ESP32 / LoRa</text>
               <text id="svg-cnt-sparks" x="112" y="35" text-anchor="end" fill="#38bdf8" font-family="monospace" font-size="11" font-weight="800">0</text>
             </g>
+            <!-- 2. AI BRAIN (Ventuno 40 TOPS NPU) -->
             <g class="tron-node" onclick="setMeshFilter('ai')">
               <rect x="380" y="18" width="104" height="44" rx="7" stroke="#c084fc" stroke-width="1.4" fill="rgba(16,8,28,0.92)"/>
               <polygon points="396,27 404,32 404,42 396,47 388,42 388,32" stroke="#c084fc" stroke-width="1.3" fill="rgba(168,85,247,0.2)"/>
               <circle cx="396" cy="37" r="2.5" fill="#bef264"/>
               <text x="410" y="34" fill="#f3e8ff" font-family="monospace" font-size="9" font-weight="800">AI BRAIN</text>
-              <text x="410" y="45" fill="#d8b4fc" font-family="monospace" font-size="7.5">Edge NPU</text>
+              <text x="410" y="45" fill="#d8b4fc" font-family="monospace" font-size="7.5">40 TOPS NPU</text>
               <text id="svg-cnt-ai" x="476" y="35" text-anchor="end" fill="#c084fc" font-family="monospace" font-size="11" font-weight="800">0</text>
             </g>
+            <!-- 3. MICROSITES & VAULTS -->
             <g class="tron-node" onclick="setMeshFilter('site')">
               <rect x="16" y="112" width="104" height="44" rx="7" stroke="#10b981" stroke-width="1.4" fill="rgba(4,20,14,0.92)"/>
               <circle cx="32" cy="134" r="8" stroke="#10b981" stroke-width="1.3" fill="rgba(16,185,129,0.16)"/>
@@ -507,6 +1021,7 @@ pub const HOME_HTML: &str = r##"<!DOCTYPE html>
               <text x="46" y="141" fill="#6ee7b7" font-family="monospace" font-size="7.5">0-Port Web</text>
               <text id="svg-cnt-web" x="112" y="131" text-anchor="end" fill="#10b981" font-family="monospace" font-size="11" font-weight="800">0</text>
             </g>
+            <!-- 4. APPS (Forge & Huginn) -->
             <g class="tron-node" onclick="setMeshFilter('app')">
               <rect x="380" y="112" width="104" height="44" rx="7" stroke="#f59e0b" stroke-width="1.4" fill="rgba(22,14,4,0.92)"/>
               <rect x="389" y="126" width="6" height="6" rx="1" fill="#fcd34d"/>
@@ -517,6 +1032,7 @@ pub const HOME_HTML: &str = r##"<!DOCTYPE html>
               <text x="410" y="141" fill="#fcd34d" font-family="monospace" font-size="7.5">Forge/Huginn</text>
               <text id="svg-cnt-apps" x="476" y="131" text-anchor="end" fill="#f59e0b" font-family="monospace" font-size="11" font-weight="800">0</text>
             </g>
+            <!-- 5. ASGAARD & COMPUTERS -->
             <g class="tron-node" onclick="setMeshFilter('asgaard')">
               <rect x="176" y="144" width="148" height="32" rx="7" stroke="#7dd3fc" stroke-width="1.4" fill="rgba(4,16,26,0.94)"/>
               <rect x="186" y="152" width="16" height="11" rx="2" stroke="#7dd3fc" stroke-width="1.2" fill="rgba(125,211,252,0.14)"/>
@@ -549,7 +1065,7 @@ pub const HOME_HTML: &str = r##"<!DOCTYPE html>
           </div>
         </div>
         <div class="mono" style="font-size:10px;color:#759685;line-height:1.4;">
-          Reticulum routes by <strong style="color:#bae6fd;">128-bit cryptographic hash</strong> (zero IP/DNS). Every node below is end-to-end encrypted via X25519 + Ed25519.
+          Reticulum routes by <strong style="color:#bae6fd;">128-bit cryptographic hash</strong> (zero IP/DNS). Every node above is end-to-end encrypted via X25519 + Ed25519.
         </div>
       </div>
       <div class="peer-card" style="border-color:rgba(56,189,248,0.38);">
@@ -570,16 +1086,114 @@ pub const HOME_HTML: &str = r##"<!DOCTYPE html>
       </div>
       <div class="peer-card" style="border-color:rgba(56,189,248,0.42);">
         <div class="mono" style="font-size:11px;font-weight:800;color:#38bdf8;">🔌 AUTO-DETECTED ESP32-S3 HARDWARE (LAN UDP 14299)</div>
-        <div id="lan-esp32-list" class="mono" style="font-size:11px;color:var(--muted);">Listening passively for BifrostNode.h beacons on LAN...</div>
+        <div id="lan-esp32-list" class="mono" style="font-size:11px;color:var(--muted);">Listening passively for SINDRI / BifrostNode.h beacons on LAN...</div>
       </div>
       <div id="peers-list" style="display:flex; flex-direction:column; gap:10px;"></div>
+
+      <div class="probe-box">
+        <div class="mono" style="font-size:11px; font-weight:800; color:var(--amber);">⚡ RAW JSON-OVER-RETICULUM PROBE</div>
+        <input id="dpp-target" class="mono" value="7b940270ec9ce7685a533112fd603723" placeholder="128-bit destination hash" />
+        <input id="dpp-path" class="mono" value="/dpp/drone-01" placeholder="Path (e.g. /dpp/drone-01)" />
+        <button type="button" class="btn-sm amber mono" onclick="probeJson()">FETCH PURE JSON</button>
+        <pre class="probe-out mono" id="dpp-out">Ready.</pre>
+      </div>
     </aside>
+  </div>
+
+  <!-- Slide-over 1-QR Pair Device & Saved Ghost Servers Drawer -->
+  <!-- Slide-over IronPass IPK1 USB Key & Encrypted Drive Drawer -->
+  <div class="drawer-backdrop" id="usb-backdrop" onclick="if(event.target===this) closeUsbVault()">
+    <aside class="drawer">
+      <div class="drawer-head">
+        <h2 class="mono" style="font-size:15px;">🔑 IRONPASS USB KEY &amp; DRIVE</h2>
+        <div style="display:flex;gap:6px;align-items:center;">
+          <a class="btn-sm mono" style="text-decoration:none;border-color:rgba(16,185,129,0.55);color:#6ee7b7;" href="bifrost://home/usb-vault">🖥️ FULL VAULT</a>
+          <button type="button" class="top-btn mono" onclick="closeUsbVault()">✕ CLOSE</button>
+        </div>
+      </div>
+      <div class="peer-card" style="border-color:rgba(245,158,11,0.45);">
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;">
+          <div class="mono" style="font-size:11px;font-weight:800;color:#fcd34d;">🔌 DETECTED IPK1 USB STICKS</div>
+          <button type="button" class="btn-sm mono" onclick="refreshUsbVault()">↻ SCAN USB</button>
+        </div>
+        <select id="usb-drive-select" class="mono" style="background:#020805;color:#fff;border:1px solid var(--border);border-radius:8px;padding:7px 9px;font-size:11.5px;outline:none;-webkit-appearance:none;appearance:none;color-scheme:dark;"></select>
+        <div id="usb-unlock-box" style="display:flex;flex-direction:column;gap:8px;margin-top:4px;">
+          <form onsubmit="event.preventDefault(); unlockUsbVault();" style="display:flex;gap:6px;">
+            <input id="usb-pass-input" type="password" class="mono" placeholder="Enter USB vault passphrase..." style="flex:1;background:#020805;color:#fff;border:1px solid var(--border);border-radius:8px;padding:7px 10px;font-size:12px;outline:none;" />
+            <button type="submit" class="btn-sm amber mono">🔓 UNLOCK IN RAM</button>
+          </form>
+          <div id="usb-msg" class="mono" style="font-size:10.5px;color:var(--muted);">Key is decrypted strictly in zeroized RAM and wiped on lock.</div>
+        </div>
+        <div id="usb-active-box" style="display:none;flex-direction:column;gap:8px;margin-top:4px;">
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;">
+            <span class="status-chip online mono" id="usb-who-badge" style="font-size:10.5px;">WHO: —</span>
+            <span class="status-chip mono" id="usb-what-badge" style="font-size:10.5px;border-color:rgba(56,189,248,0.5);color:#7dd3fc;">WHAT: —</span>
+          </div>
+          <div class="hash-box mono" id="usb-pubkey-box" style="font-size:10.5px;">—</div>
+          <div>
+            <button type="button" class="btn-sm amber mono" onclick="lockUsbVault()">🔒 LOCK &amp; WIPE RAM</button>
+          </div>
+        </div>
+      </div>
+      <div class="peer-card" id="usb-drive-card" style="display:none;border-color:rgba(16,185,129,0.42);">
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;">
+          <div class="mono" style="font-size:11px;font-weight:800;color:#6ee7b7;">💾 ENCRYPTED DRIVE (AES-256-GCM · IPF1)</div>
+          <div style="display:flex;gap:6px;align-items:center;">
+            <select id="usb-upload-folder" class="mono" style="background:#020805;color:#bef264;border:1px solid var(--border);border-radius:7px;padding:4px 7px;font-size:10.5px;outline:none;-webkit-appearance:none;appearance:none;color-scheme:dark;">
+              <option value="General">📁 General</option>
+              <option value="Hardware_Twins">📁 Hardware_Twins</option>
+              <option value="DPPs">📁 DPPs</option>
+              <option value="Documents">📁 Documents</option>
+              <option value="Media">📁 Media</option>
+            </select>
+            <label class="btn-sm mono" style="cursor:pointer;">
+              ＋ ENCRYPT FILE
+              <input id="usb-file-input" type="file" style="display:none;" onchange="uploadToUsbDrive(this.files[0]); this.value='';" />
+            </label>
+          </div>
+        </div>
+        <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:2px;">
+          <input id="usb-search-input" class="mono" placeholder="🔍 Search encrypted USB files..." oninput="renderUsbFiles()" style="flex:1;min-width:150px;background:#020805;color:#fff;border:1px solid var(--border);border-radius:8px;padding:6px 9px;font-size:11px;outline:none;" />
+          <select id="usb-sort-select" class="mono" onchange="renderUsbFiles()" style="background:#020805;color:#7dd3fc;border:1px solid var(--border);border-radius:8px;padding:6px 8px;font-size:11px;outline:none;-webkit-appearance:none;appearance:none;color-scheme:dark;">
+            <option value="newest">Newest</option>
+            <option value="name">Name A→Z</option>
+            <option value="size">Largest</option>
+            <option value="type">Type</option>
+          </select>
+        </div>
+        <div id="usb-folder-tabs" style="display:flex;gap:5px;flex-wrap:wrap;"></div>
+        <div id="usb-drive-msg" class="mono" style="font-size:10.5px;color:var(--muted);">Files &amp; folders are AES-256-GCM encrypted inside IPF1 containers.</div>
+        <div id="usb-files-list" style="display:flex;flex-direction:column;gap:7px;"></div>
+      </div>
+      <div class="peer-card" id="usb-sess-card" style="display:none;border-color:rgba(56,189,248,0.42);">
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;">
+          <div class="mono" style="font-size:11px;font-weight:800;color:#7dd3fc;">🏰 SESSRUMNIR RETICULUM SYNC</div>
+          <button type="button" class="btn-sm mono" onclick="fetchSessFiles()">↻ FETCH VAULT FILES</button>
+        </div>
+        <div id="usb-sess-msg" class="mono" style="font-size:10.5px;color:var(--muted);">Pull files from Sessrumnir over Reticulum &amp; encrypt straight to your USB drive.</div>
+        <div id="usb-sess-list" style="display:flex;flex-direction:column;gap:6px;max-height:240px;overflow-y:auto;"></div>
+      </div>
+    </aside>
+  </div>
+
+  <!-- In-page RAM-Only USB File Preview Modal (never navigates away from BIFROST) -->
+  <div class="drawer-backdrop" id="usb-preview-modal" onclick="if(event.target===this) closeUsbPreview()" style="align-items:center;justify-content:center;padding:44px 20px 20px;">
+    <div style="width:min(920px,94vw);max-height:88vh;background:#060d09;border:1px solid rgba(56,189,248,0.5);border-radius:14px;padding:16px;display:flex;flex-direction:column;gap:12px;box-shadow:0 20px 60px rgba(0,0,0,0.85);">
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;">
+        <div class="mono" id="usb-preview-title" style="font-size:13px;font-weight:800;color:#e0f2fe;">👁 RAM PREVIEW</div>
+        <div style="display:flex;gap:8px;">
+          <button type="button" class="btn-sm holo mono" id="usb-preview-save">⬇ SAVE</button>
+          <button type="button" class="top-btn mono" onclick="closeUsbPreview()">✕ CLOSE PREVIEW</button>
+        </div>
+      </div>
+      <div id="usb-preview-body" style="display:flex;align-items:center;justify-content:center;overflow:auto;max-height:76vh;background:#020705;border-radius:10px;padding:8px;"></div>
+    </div>
   </div>
 
   <div class="drawer-backdrop" id="contacts-backdrop" onclick="if(event.target===this) closeContacts()">
     <aside class="drawer">
       <div class="drawer-head">
-        <h2 class="mono" style="font-size:15px;">⚡ PAIR DEVICE &amp; SAVED NODES</h2>
+        <h2 class="mono">⚡ PAIR DEVICE &amp; SAVED NODES</h2>
         <button type="button" class="top-btn mono" onclick="closeContacts()">✕ CLOSE</button>
       </div>
 
@@ -594,7 +1208,7 @@ pub const HOME_HTML: &str = r##"<!DOCTYPE html>
         <div id="pair-meta" class="mono" style="font-size:10.5px;color:#a7f3d0;">Loading relays, dock &amp; saved nodes...</div>
         <div style="display:flex;gap:8px;flex-wrap:wrap;justify-content:center;">
           <button type="button" class="btn-sm mono" id="copy-pair-btn" onclick="copyPairLink()">📋 COPY PAIR LINK</button>
-          <button type="button" class="btn-sm mono" style="background:rgba(56,189,248,0.14);color:#bae6fd;border-color:rgba(56,189,248,0.45);" onclick="loadPairBundle()">↻ REFRESH QR</button>
+          <button type="button" class="btn-sm holo mono" onclick="loadPairBundle()">↻ REFRESH QR</button>
         </div>
       </div>
 
@@ -610,7 +1224,7 @@ pub const HOME_HTML: &str = r##"<!DOCTYPE html>
       <div class="peer-card" style="border-color:rgba(148,198,168,0.28);">
         <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;">
           <div class="mono" style="font-size:11px;font-weight:800;color:#bae6fd;">🔑 THIS DEVICE ACCESS KEY (LOCK 2)</div>
-          <button type="button" class="btn-sm mono" id="copy-cid-btn" onclick="copyMyClientId()">📋 COPY ID</button>
+          <button type="button" class="btn-sm holo mono" id="copy-cid-btn" onclick="copyMyClientId()">📋 COPY ID</button>
         </div>
         <input id="my-client-id" class="hash-box mono" readonly value="loading..." onclick="this.select(); copyMyClientId();" style="width:100%;cursor:pointer;outline:none;" title="Click to select & copy your 32-hex Ed25519 Client ID" />
         <div class="mono" style="font-size:10px;color:var(--muted);">Security badge only (for unlocking private Lock 2 vaults — not a website address).</div>
@@ -618,7 +1232,7 @@ pub const HOME_HTML: &str = r##"<!DOCTYPE html>
 
       <div style="display:flex;justify-content:space-between;align-items:center;margin-top:4px;">
         <div class="mono" style="font-size:11px;font-weight:800;color:#d4e8dc;letter-spacing:0.06em;">★ SAVED GHOST SERVERS &amp; APPS</div>
-        <span class="mono" style="font-size:10px;color:var(--muted);">Type short name in Omnibox (0 DNS)</span>
+        <span class="mono" style="font-size:10px;color:var(--muted);">Type petname in Omnibox (0 DNS)</span>
       </div>
 
       <div id="contacts-list" style="display:flex; flex-direction:column; gap:10px;"></div>
@@ -626,7 +1240,7 @@ pub const HOME_HTML: &str = r##"<!DOCTYPE html>
       <details id="manual-node-details" class="peer-card" style="border-color:rgba(148,198,168,0.22);">
         <summary class="mono" style="font-size:11px; font-weight:800; color:var(--muted); cursor:pointer;">＋ Advanced: Add Server Hash Manually</summary>
         <div style="display:flex;flex-direction:column;gap:8px;margin-top:10px;">
-          <input id="cb-card" class="mono" placeholder="Paste bifrost-card://... or bifrost://<hash>/" oninput="parseInviteCardInput()" style="background:rgba(2,8,5,0.92);border:1px solid var(--border);color:#fff;border-radius:8px;padding:7px 9px;font-size:11px;outline:none;" />
+          <input id="cb-card" class="mono" placeholder="Paste bifrost-card://... or bifrost://<hash>/ to auto-fill" oninput="parseInviteCardInput()" style="background:rgba(2,8,5,0.92);border:1px solid var(--border);color:#fff;border-radius:8px;padding:7px 9px;font-size:11px;outline:none;" />
           <div style="display:grid; grid-template-columns:1fr 1.4fr; gap:7px;">
             <input id="cb-petname" class="mono" placeholder="short name (e.g. forge)" style="background:rgba(2,8,5,0.92);border:1px solid var(--border);color:#fff;border-radius:8px;padding:7px 9px;font-size:11.5px;outline:none;" />
             <input id="cb-label" placeholder="Friendly label" style="background:rgba(2,8,5,0.92);border:1px solid var(--border);color:#fff;border-radius:8px;padding:7px 9px;font-size:11.5px;outline:none;" />
@@ -642,10 +1256,11 @@ pub const HOME_HTML: &str = r##"<!DOCTYPE html>
     </aside>
   </div>
 
+  <!-- Slide-over Offline Hybrid #ip= QR Scanner Drawer -->
   <div class="drawer-backdrop" id="qr-backdrop" onclick="if(event.target===this) closeQrScanner()">
     <aside class="drawer">
       <div class="drawer-head">
-        <h2 class="mono" style="font-size:15px;">📷 IRONPASS HYBRID QR SCANNER</h2>
+        <h2 class="mono">📷 IRONPASS HYBRID QR SCANNER</h2>
         <button type="button" class="top-btn mono" onclick="closeQrScanner()">✕ CLOSE</button>
       </div>
       <div class="mono" style="font-size:11px; color:var(--muted);">
@@ -654,13 +1269,13 @@ pub const HOME_HTML: &str = r##"<!DOCTYPE html>
       <div class="peer-card" style="border-color:rgba(132,204,22,0.45); align-items:center;">
         <div style="position:relative; width:100%; max-width:380px; aspect-ratio:4/3; background:#020604; border:1px solid rgba(132,204,22,0.35); border-radius:10px; overflow:hidden; display:flex; align-items:center; justify-content:center;">
           <video id="qr-video" autoplay playsinline muted style="width:100%; height:100%; object-fit:cover; display:none;"></video>
-          <div id="qr-placeholder" class="mono" style="font-size:11px; color:var(--muted); text-align:center; padding:16px;">Camera idle — click START CAMERA below or drop/upload a QR image.</div>
+          <div id="qr-placeholder" class="mono" style="font-size:11px; color:var(--muted); text-align:center; padding:16px;">Camera idle — click START CAMERA below or upload/paste a QR image.</div>
           <div style="position:absolute; inset:16%; border:2px dashed rgba(132,204,22,0.6); border-radius:10px; pointer-events:none;"></div>
         </div>
         <canvas id="qr-canvas" style="display:none;"></canvas>
         <div style="display:flex; flex-wrap:wrap; gap:8px; width:100%; justify-content:center;">
           <button type="button" class="btn-sm mono" id="qr-cam-btn" onclick="toggleQrCamera()">🎥 START CAMERA</button>
-          <label class="btn-sm mono" style="display:inline-flex; align-items:center; gap:4px; cursor:pointer; background:rgba(56,189,248,0.14); color:#bae6fd; border-color:rgba(56,189,248,0.45);">
+          <label class="btn-sm holo mono" style="display:inline-flex; align-items:center; gap:4px; cursor:pointer;">
             🖼️ UPLOAD QR IMAGE
             <input type="file" id="qr-file-input" accept="image/*" style="display:none;" onchange="decodeQrImageFile(event)" />
           </label>
@@ -677,10 +1292,11 @@ pub const HOME_HTML: &str = r##"<!DOCTYPE html>
     </aside>
   </div>
 
+  <!-- Slide-over The Zen of BIFROST Manifesto Drawer -->
   <div class="drawer-backdrop" id="zen-backdrop" onclick="if(event.target===this) closeZen()">
     <aside class="drawer">
       <div class="drawer-head">
-        <h2 class="mono" style="font-size:15px;">ᛉ THE ZEN OF BIFROST</h2>
+        <h2 class="mono">ᛉ THE ZEN OF BIFROST</h2>
         <button type="button" class="top-btn mono" onclick="closeZen()">✕ CLOSE</button>
       </div>
       <div class="peer-card" style="border-color:rgba(132,204,22,0.5); background:linear-gradient(150deg, rgba(16,185,129,0.12), rgba(56,189,248,0.08));">
@@ -722,7 +1338,7 @@ pub const HOME_HTML: &str = r##"<!DOCTYPE html>
 const conversation = [];
 let isBusy = false;
 let enableThinking = false;
-let llmHash = null;
+let llmHash = '7c59bece4ec5f6e0dd1a063eca029b30';
 let llmModel = 'qwen3-4b-npu';
 let savedContacts = [];
 let latestPeers = [];
@@ -888,7 +1504,7 @@ async function runGhostTool(toolId, agentId = activeAgent) {
     }
     if (d.analysis_prompt) {
       const qAttr = JSON.stringify(d.analysis_prompt).replace(/"/g, '&quot;');
-      inner += `<button type="button" class="btn-sm mono" style="background:rgba(56,189,248,0.14);color:#bae6fd;border-color:rgba(56,189,248,0.45);" onclick="askPreset(${qAttr})">🧠 ASK ${escHtml(ag.callsign)} TO BRIEF</button>`;
+      inner += `<button type="button" class="btn-sm holo mono" onclick="askPreset(${qAttr})">🧠 ASK ${escHtml(ag.callsign)} TO BRIEF</button>`;
     }
     inner += `</div>`;
 
@@ -1011,6 +1627,7 @@ function findContactByPetname(raw) {
   const key = (raw || '').trim().toLowerCase().replace(/^@/, '');
   return savedContacts.find(c => c.petname === key) || null;
 }
+
 function findContactByHash(hash) {
   const h = (hash || '').trim().toLowerCase();
   return savedContacts.find(c => c.hash === h) || null;
@@ -1019,12 +1636,24 @@ function findContactByHash(hash) {
 function detectGhostUri(raw) {
   const v = (raw || '').trim();
   if (!v) return null;
-  if (/^bifrost-pair:\/\//i.test(v)) return v;
-  if (/^bifrost-card:\/\//i.test(v)) return v;
+  if (/^bifrost-pair:\/\//i.test(v)) {
+    return v;
+  }
+  if (/^bifrost-card:\/\//i.test(v)) {
+    return v;
+  }
   const hybrid = v.match(/#ip=([^\s]+)/i);
-  if (hybrid && hybrid[1]) return 'ironpass://' + hybrid[1].replace(/^\/+/, '');
-  if (/^(bifrost|citadel|ironpass):\/\//i.test(v)) return v;
-  if (/^[0-9a-f]{32}(\/.*)?$/i.test(v)) return 'bifrost://' + (v.includes('/') ? v : v + '/');
+  if (hybrid && hybrid[1]) {
+    return 'ironpass://' + hybrid[1].replace(/^\/+/, '');
+  }
+  if (/^(bifrost|citadel|ironpass):\/\//i.test(v)) {
+    return v;
+  }
+  // Bare 128-bit Reticulum destination hash (optionally followed by /path)
+  if (/^[0-9a-f]{32}(\/.*)?$/i.test(v)) {
+    return 'bifrost://' + (v.includes('/') ? v : v + '/');
+  }
+  // Bare local petname from Contact Book (e.g. "forge" or "@huginn" or "forge/dpp/drone-01")
   const [head, ...rest] = v.split('/');
   const matched = findContactByPetname(head);
   if (matched) {
@@ -1051,7 +1680,9 @@ function updateOmniboxMode() {
   const isUri = Boolean(detected);
   form.classList.toggle('mode-uri', isUri);
   icon.textContent = isPair ? '⚡' : (isCard ? '★' : (isUri ? '🔒' : '✦'));
-  if (!isBusy) btn.textContent = isPair ? 'PAIR REALM →' : (isCard ? 'SAVE NODE →' : (isUri ? 'OPEN URI →' : `${ag.callsign} ↵`));
+  if (!isBusy) {
+    btn.textContent = isPair ? 'PAIR REALM →' : (isCard ? 'SAVE NODE →' : (isUri ? 'OPEN URI →' : `${ag.callsign} ↵`));
+  }
 }
 
 function toggleThinking() {
@@ -1062,16 +1693,55 @@ function toggleThinking() {
 }
 
 function escHtml(s) {
-  return String(s || '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+  return String(s || '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;');
+}
+
+function renderMarkdownLite(text) {
+  const escaped = escHtml(text);
+  // Extract fenced code blocks first
+  const blocks = [];
+  let work = escaped.replace(/```([a-zA-Z0-9_-]*)\n([\s\S]*?)```/g, (_, _lang, code) => {
+    const idx = blocks.length;
+    blocks.push(`<pre><code>${code.trimEnd()}</code></pre>`);
+    return `\u0000BLOCK${idx}\u0000`;
+  });
+  // Inline code & bold
+  work = work
+    .replace(/`([^`\n]+)`/g, '<code>$1</code>')
+    .replace(/\*\*([^*\n]+)\*\*/g, '<strong>$1</strong>');
+
+  const lines = work.split('\n');
+  let html = '';
+  let inList = false;
+  for (const line of lines) {
+    const trimmed = line.trim();
+    if (/^[-*•]\s+/.test(trimmed)) {
+      if (!inList) { html += '<ul>'; inList = true; }
+      html += `<li>${trimmed.replace(/^[-*•]\s+/, '')}</li>`;
+    } else {
+      if (inList) { html += '</ul>'; inList = false; }
+      if (trimmed) html += `<p>${line}</p>`;
+    }
+  }
+  if (inList) html += '</ul>';
+  html = html.replace(/\u0000BLOCK(\d+)\u0000/g, (_, i) => blocks[Number(i)] || '');
+  return html || '<p></p>';
 }
 
 function appendMessage(role, content, meta = null) {
-  document.getElementById('stage').classList.add('chat-active');
+  const stage = document.getElementById('stage');
   const thread = document.getElementById('chat-thread');
+  stage.classList.add('chat-active');
+
   const wrap = document.createElement('div');
   wrap.className = `msg ${role}`;
+
   const bubble = document.createElement('div');
   bubble.className = 'bubble';
+
   if (role === 'assistant') {
     const ag = GHOST_AGENTS[(meta && meta.agent) || activeAgent] || GHOST_AGENTS.heimdal;
     bubble.style.borderColor = ag.glow;
@@ -1083,27 +1753,42 @@ function appendMessage(role, content, meta = null) {
         <span class="msg-agent-tag mono">GHOST-CLEARED · LOCAL SILICON</span>
       </div>`;
   }
-  bubble.innerHTML += escHtml(content).replace(/\n/g, '<br/>');
+  if (role === 'assistant' && meta && meta.thinking) {
+    bubble.innerHTML += `<details class="think-box"><summary class="mono">🧠 Ventuno Q Reasoning Trace</summary><pre class="mono">${escHtml(meta.thinking)}</pre></details>`;
+  }
+  bubble.innerHTML += role === 'user' ? escHtml(content) : renderMarkdownLite(content);
   wrap.appendChild(bubble);
+
   if (role === 'assistant' && meta) {
     const prov = document.createElement('div');
     prov.className = 'provenance mono';
-    const shortHash = (meta.dest_hash || '').slice(0, 8) + '…' + (meta.dest_hash || '').slice(-4);
-    prov.innerHTML = `<span class="hi">⚡ ${escHtml(meta.model || llmModel)}</span><span>${((meta.latency_ms||0)/1000).toFixed(2)}s</span><span>${meta.wire_bytes||0} B encrypted</span><span>RNS ${shortHash}</span><span>0 Cloud Calls</span>`;
+    const shortHash = (meta.dest_hash || llmHash).slice(0, 8) + '…' + (meta.dest_hash || llmHash).slice(-4);
+    const tps = meta.tok_per_sec ? `<span>${meta.tok_per_sec} tok/s</span>` : '';
+    const sec = meta.latency_ms ? `<span>${(meta.latency_ms / 1000).toFixed(2)}s</span>` : '';
+    prov.innerHTML = `
+      <span class="hi">⚡ ${escHtml(meta.model || llmModel)} · Ventuno Q 40 TOPS NPU</span>
+      ${tps}
+      ${sec}
+      <span>${meta.wire_bytes || 0} B encrypted · ${meta.chunks_cht2 || 0} CHT2</span>
+      <span>RNS ${shortHash}</span>
+      <span>0 Cloud Calls</span>
+    `;
     wrap.appendChild(prov);
   }
+
   thread.appendChild(wrap);
   window.scrollTo({ top: document.body.scrollHeight, behavior: 'smooth' });
+  return wrap;
 }
 
 function resetChat() {
   conversation.length = 0;
   document.getElementById('chat-thread').innerHTML = '';
   document.getElementById('stage').classList.remove('chat-active');
-  const inp = document.getElementById('omni-input');
-  inp.value = '';
+  const input = document.getElementById('omni-input');
+  input.value = '';
   updateOmniboxMode();
-  inp.focus();
+  input.focus();
 }
 
 function askPreset(text) {
@@ -1118,6 +1803,8 @@ async function handleOmnibox(e) {
   const input = document.getElementById('omni-input');
   const raw = input.value.trim();
   if (!raw || isBusy) return;
+
+  // Route Zero-IP URIs, Pair Bundles, or Invite Cards directly
   const uri = detectGhostUri(raw);
   if (uri && /^bifrost-pair:\/\//i.test(uri)) {
     input.value = '';
@@ -1136,27 +1823,41 @@ async function handleOmnibox(e) {
     parseInviteCardInput();
     return;
   }
-  if (uri) { if (window.__bifrostShowTransit) window.__bifrostShowTransit(uri); window.location.href = uri; return; }
+  if (uri) {
+    if (window.__bifrostShowTransit) window.__bifrostShowTransit(uri);
+    window.location.href = uri;
+    return;
+  }
 
+  // Otherwise: talk to our Sovereign AI LLM on Ventuno Q over Reticulum
   input.value = '';
   updateOmniboxMode();
   appendMessage('user', raw);
   conversation.push({ role: 'user', content: raw });
+
   isBusy = true;
-  const submitBtn = document.getElementById('omni-submit');
-  submitBtn.disabled = true;
-  submitBtn.textContent = 'AI...';
+  const btn = document.getElementById('omni-submit');
+  btn.disabled = true;
+  btn.textContent = 'NPU...';
+
+  const stage = document.getElementById('stage');
+  const thread = document.getElementById('chat-thread');
+  stage.classList.add('chat-active');
 
   const ag = GHOST_AGENTS[activeAgent] || GHOST_AGENTS.heimdal;
-  const thread = document.getElementById('chat-thread');
   const pending = document.createElement('div');
   pending.className = 'msg assistant';
-  pending.innerHTML = `<div class="bubble" style="border-color:${ag.glow};"><span class="typing mono"><img src="${ag.icon}" style="width:20px;height:20px;border-radius:50%;border:1px solid ${ag.color};" /><span class="pulse" style="background:${ag.color};"></span>Summoning ${escHtml(ag.callsign)} over encrypted Reticulum → Local Silicon (${escHtml(llmModel)})...</span></div>`;
+  pending.innerHTML = `<div class="bubble" style="border-color:${ag.glow};"><span class="typing mono"><img src="${ag.icon}" style="width:20px;height:20px;border-radius:50%;border:1px solid ${ag.color};" /><span class="pulse" style="background:${ag.color};"></span>Summoning ${escHtml(ag.callsign)} over encrypted Reticulum → Ventuno Q 40 TOPS NPU (${escHtml(llmModel)})...</span></div>`;
   thread.appendChild(pending);
   window.scrollTo({ top: document.body.scrollHeight, behavior: 'smooth' });
 
   try {
-    const bodyStr = JSON.stringify({ agent: activeAgent, model: llmModel, enable_thinking: enableThinking, messages: conversation.slice(-12) });
+    const bodyStr = JSON.stringify({
+      agent: activeAgent,
+      model: llmModel,
+      enable_thinking: enableThinking,
+      messages: conversation.slice(-12),
+    });
     const encoded = encodeURIComponent(bodyStr);
     const r = encoded.length <= 6000
       ? await fetch(`/api/ai-chat?payload=${encoded}&_t=${Date.now()}`)
@@ -1167,22 +1868,271 @@ async function handleOmnibox(e) {
         });
     const d = await r.json();
     pending.remove();
-    if (!d.ok) appendMessage('error', d.error || 'Local AI peer unavailable.');
-    else { conversation.push({ role: 'assistant', content: d.reply || '' }); appendMessage('assistant', d.reply || '', d); }
+    if (!d.ok) {
+      appendMessage('error', d.error || 'Unknown error from Ventuno Q NPU.');
+    } else {
+      conversation.push({ role: 'assistant', content: d.reply || '' });
+      appendMessage('assistant', d.reply || '(empty response)', d);
+    }
   } catch (err) {
     pending.remove();
     appendMessage('error', `Reticulum transport error: ${err}`);
   } finally {
     isBusy = false;
-    submitBtn.disabled = false;
+    btn.disabled = false;
     updateOmniboxMode();
+    input.focus();
   }
 }
 
 function openZen() { document.getElementById('zen-backdrop').classList.add('open'); }
 function closeZen() { document.getElementById('zen-backdrop').classList.remove('open'); }
-function openDrawer() { document.getElementById('drawer-backdrop').classList.add('open'); refreshPeers(); }
-function closeDrawer() { document.getElementById('drawer-backdrop').classList.remove('open'); }
+
+window.__usbFiles = [];
+window.__usbFolder = 'ALL';
+function setUsbFolder(folder) {
+  window.__usbFolder = folder || 'ALL';
+  renderUsbFiles();
+}
+function usbFileKind(name) {
+  const n = (name || '').toLowerCase();
+  if (n.endsWith('.glb') || n.endsWith('.obj') || n.endsWith('.gltf')) return { tag: '3D', col: '#38bdf8' };
+  if (n.endsWith('.jpg') || n.endsWith('.jpeg') || n.endsWith('.png') || n.endsWith('.webp') || n.endsWith('.svg')) return { tag: 'IMG', col: '#a3e635' };
+  if (n.endsWith('.json')) return { tag: 'DPP', col: '#fcd34d' };
+  if (n.endsWith('.pdf') || n.endsWith('.md') || n.endsWith('.txt')) return { tag: 'DOC', col: '#c084fc' };
+  return { tag: 'FILE', col: '#94a3b8' };
+}
+function renderUsbFiles() {
+  const files = window.__usbFiles || [];
+  const tabsEl = document.getElementById('usb-folder-tabs');
+  const fl = document.getElementById('usb-files-list');
+  const q = ((document.getElementById('usb-search-input') || {}).value || '').trim().toLowerCase();
+  const sortMode = ((document.getElementById('usb-sort-select') || {}).value || 'newest');
+  const folderCounts = {};
+  files.forEach(f => {
+    const fd = f.folder || 'General';
+    folderCounts[fd] = (folderCounts[fd] || 0) + 1;
+  });
+  const folders = Object.keys(folderCounts).sort();
+  if (tabsEl) {
+    const pill = (key, label, cnt) => {
+      const act = window.__usbFolder === key;
+      const st = act
+        ? 'background:rgba(16,185,129,0.2);border-color:#10b981;color:#ecfdf5;'
+        : 'background:rgba(2,8,5,0.85);border-color:rgba(148,198,168,0.25);color:#94a3b8;';
+      return `<button type="button" class="mono" onclick="setUsbFolder('${escHtml(key)}')" style="font-size:10px;font-weight:800;padding:3px 8px;border-radius:999px;border:1px solid;cursor:pointer;${st}">${escHtml(label)} (${cnt})</button>`;
+    };
+    tabsEl.innerHTML = pill('ALL', 'ALL', files.length) + folders.map(fd => pill(fd, '📁 ' + fd, folderCounts[fd])).join('');
+  }
+  let filtered = files.filter(f => {
+    const fd = f.folder || 'General';
+    if (window.__usbFolder !== 'ALL' && fd !== window.__usbFolder) return false;
+    if (q && !(f.filename || '').toLowerCase().includes(q) && !fd.toLowerCase().includes(q)) return false;
+    return true;
+  });
+  filtered.sort((a, b) => {
+    if (sortMode === 'name') return (a.filename || '').localeCompare(b.filename || '');
+    if (sortMode === 'size') return (b.size_bytes || 0) - (a.size_bytes || 0);
+    if (sortMode === 'type') return usbFileKind(a.filename).tag.localeCompare(usbFileKind(b.filename).tag);
+    return (b.created_at || 0) - (a.created_at || 0);
+  });
+  if (fl) {
+    fl.innerHTML = filtered.length
+      ? filtered.map(f => {
+          const k = usbFileKind(f.filename);
+          const fd = f.folder || 'General';
+          return `
+            <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;padding:8px;border-radius:8px;background:rgba(2,8,5,0.88);border:1px solid rgba(16,185,129,0.28);">
+              <div style="min-width:0;">
+                <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
+                  <span class="mono" style="font-size:9px;font-weight:800;padding:1px 5px;border-radius:4px;border:1px solid ${k.col};color:${k.col};">${k.tag}</span>
+                  <span class="mono" style="font-size:11.5px;font-weight:800;color:#fff;word-break:break-all;">${escHtml(f.filename)}</span>
+                </div>
+                <div class="mono" style="font-size:9.5px;color:var(--muted);">📁 ${escHtml(fd)} · ${(f.size_bytes/1024).toFixed(1)} KB · sha256:${escHtml(f.sha256_short)}</div>
+              </div>
+              <div style="display:flex;gap:5px;flex-shrink:0;">
+                <button type="button" class="btn-sm mono" onclick="viewUsbFile('${escHtml(f.ipf1_name)}', '${escHtml(f.filename)}')">👁 VIEW</button>
+                <button type="button" class="btn-sm holo mono" onclick="saveUsbFile('${escHtml(f.ipf1_name)}')">⬇ SAVE</button>
+                <button type="button" class="btn-sm amber mono" onclick="deleteUsbFile('${escHtml(f.ipf1_name)}')">🗑</button>
+              </div>
+            </div>
+          `;
+        }).join('')
+      : '<div class="mono" style="font-size:11px;color:var(--muted);">No matching encrypted files in this folder/search.</div>';
+  }
+}
+function openUsbVault() {
+  document.getElementById('usb-backdrop').classList.add('open');
+  refreshUsbVault();
+}
+function closeUsbVault() {
+  document.getElementById('usb-backdrop').classList.remove('open');
+}
+async function refreshUsbVault() {
+  try {
+    const r = await fetch(`/api/usb/status?_t=${Date.now()}`);
+    const d = await r.json();
+    const sel = document.getElementById('usb-drive-select');
+    const devs = d.detected || [];
+    if (sel) {
+      sel.innerHTML = devs.length
+        ? devs.map(x => `<option value="${escHtml(x.vault_path)}">🔑 ${escHtml(x.mount_name)} (${escHtml(x.vault_path)})</option>`).join('')
+        : '<option value="">No USB with vault.ironpass detected — plug in stick &amp; click SCAN USB</option>';
+    }
+    const btn = document.getElementById('usb-key-btn');
+    const ubox = document.getElementById('usb-unlock-box');
+    const abox = document.getElementById('usb-active-box');
+    const dcard = document.getElementById('usb-drive-card');
+    if (d.unlocked) {
+      if (btn) { btn.textContent = `🟢 ${d.label || 'KEY'} · ${d.role_id || 'UNLOCKED'}`; btn.style.borderColor = '#10b981'; btn.style.color = '#6ee7b7'; }
+      if (ubox) ubox.style.display = 'none';
+      if (abox) abox.style.display = 'flex';
+      if (dcard) dcard.style.display = 'flex';
+      const scard = document.getElementById('usb-sess-card');
+      if (scard) scard.style.display = 'flex';
+      const who = document.getElementById('usb-who-badge');
+      const what = document.getElementById('usb-what-badge');
+      const pk = document.getElementById('usb-pubkey-box');
+      if (who) who.textContent = `WHO: ${d.label || '—'} (${d.site || '—'})`;
+      if (what) what.textContent = `WHAT: ${d.role_id || '—'} · ${d.espr_tier || '—'}${d.tier2_physics ? ' · ⚡PHYSICS' : ''}`;
+      if (pk) pk.textContent = `Ed25519: ${d.human_pub || '—'}`;
+      window.__usbFiles = d.files || [];
+      renderUsbFiles();
+    } else {
+      if (btn) { btn.textContent = devs.length ? `🔑 USB KEY (${devs.length})` : '🔑 USB KEY'; btn.style.borderColor = 'rgba(245,158,11,0.55)'; btn.style.color = '#fcd34d'; }
+      if (ubox) ubox.style.display = 'flex';
+      if (abox) abox.style.display = 'none';
+      if (dcard) dcard.style.display = 'none';
+      const scard = document.getElementById('usb-sess-card');
+      if (scard) scard.style.display = 'none';
+    }
+  } catch (e) {}
+}
+async function unlockUsbVault() {
+  const vp = document.getElementById('usb-drive-select').value;
+  const passEl = document.getElementById('usb-pass-input');
+  const msg = document.getElementById('usb-msg');
+  if (!vp) { if (msg) msg.textContent = 'No USB stick with vault.ironpass selected.'; return; }
+  if (msg) msg.textContent = 'Deriving Argon2id key in RAM...';
+  const r = await fetch('/api/usb/unlock', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ vault_path: vp, passphrase: passEl.value }) });
+  const d = await r.json();
+  passEl.value = '';
+  if (!d.ok) { if (msg) { msg.style.color = '#fca5a5'; msg.textContent = d.error || 'Unlock failed'; } return; }
+  if (msg) { msg.style.color = '#6ee7b7'; msg.textContent = 'Unlocked in RAM!'; }
+  refreshUsbVault();
+}
+async function lockUsbVault() {
+  await fetch('/api/usb/lock');
+  refreshUsbVault();
+}
+async function uploadToUsbDrive(file) {
+  if (!file) return;
+  const msg = document.getElementById('usb-drive-msg');
+  if (msg) msg.textContent = `Encrypting ${file.name} (AES-256-GCM)...`;
+  const buf = await file.arrayBuffer();
+  const bytes = new Uint8Array(buf);
+  let bin = '';
+  for (let i = 0; i < bytes.length; i += 0x8000) {
+    bin += String.fromCharCode.apply(null, bytes.subarray(i, i + 0x8000));
+  }
+  const b64 = btoa(bin);
+  const folder = ((document.getElementById('usb-upload-folder') || {}).value || 'General');
+  const r = await fetch('/api/usb/put', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ folder, filename: file.name, data_b64: b64 }) });
+  const d = await r.json();
+  if (msg) msg.textContent = d.ok ? `Encrypted ${file.name} -> ${d.file.ipf1_name}` : (d.error || 'Encrypt failed');
+  refreshUsbVault();
+}
+function viewUsbFile(ipf1, filename) {
+  const modal = document.getElementById('usb-preview-modal');
+  const title = document.getElementById('usb-preview-title');
+  const body = document.getElementById('usb-preview-body');
+  const saveBtn = document.getElementById('usb-preview-save');
+  if (title) title.textContent = `👁 RAM PREVIEW · ${filename}`;
+  if (saveBtn) saveBtn.onclick = () => saveUsbFile(ipf1);
+  const url = `/api/usb/get?name=${encodeURIComponent(ipf1)}`;
+  const lower = (filename || '').toLowerCase();
+  const isImg = ['.jpg', '.jpeg', '.png', '.webp', '.gif', '.svg'].some(e => lower.endsWith(e));
+  if (body) {
+    body.innerHTML = isImg
+      ? `<img src="${url}" alt="${escHtml(filename)}" style="max-width:100%;max-height:74vh;border-radius:8px;object-fit:contain;" />`
+      : `<iframe src="${url}" style="width:100%;height:74vh;border:none;border-radius:8px;background:#020805;"></iframe>`;
+  }
+  if (modal) modal.classList.add('open');
+}
+function closeUsbPreview() {
+  const modal = document.getElementById('usb-preview-modal');
+  const body = document.getElementById('usb-preview-body');
+  if (modal) modal.classList.remove('open');
+  if (body) body.innerHTML = '';
+}
+async function saveUsbFile(ipf1) {
+  const msg = document.getElementById('usb-drive-msg');
+  if (msg) msg.textContent = `Decrypting ${ipf1} to ~/Downloads...`;
+  const r = await fetch(`/api/usb/save?name=${encodeURIComponent(ipf1)}`);
+  const d = await r.json();
+  if (msg) {
+    msg.style.color = d.ok ? '#6ee7b7' : '#fca5a5';
+    msg.textContent = d.ok ? `Saved decrypted file to ${d.saved_to}` : (d.error || 'Save failed');
+  }
+}
+async function deleteUsbFile(ipf1) {
+  await fetch(`/api/usb/delete?name=${encodeURIComponent(ipf1)}`);
+  refreshUsbVault();
+}
+function resolveSessHash() {
+  const p = (latestPeers || []).find(x =>
+    x.hash === '7b940270ec9ce7685a533112fd603723' ||
+    x.hash === '7b940270ec9ce7685a533112fd603723' ||
+    (x.alias || '').toLowerCase().includes('guatemala') ||
+    (x.alias || '').toLowerCase().includes('sess')
+  );
+  return p ? p.hash : '7b940270ec9ce7685a533112fd603723';
+}
+async function fetchSessFiles() {
+  const msg = document.getElementById('usb-sess-msg');
+  const list = document.getElementById('usb-sess-list');
+  const shash = resolveSessHash();
+  if (msg) msg.textContent = `Querying Sessrumnir (${shash.slice(0,8)}...) over Reticulum...`;
+  try {
+    const r = await fetch(`/api/usb/sess-list?hash=${encodeURIComponent(shash)}`);
+    const d = await r.json();
+    const files = d.files || [];
+    if (!d.ok) { if (msg) msg.textContent = d.error || 'Sessrumnir unreachable'; return; }
+    if (msg) msg.textContent = `Found ${files.length} files in Sessrumnir.`;
+    if (list) {
+      list.innerHTML = files.slice(0, 30).map(f => `
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;padding:7px 8px;border-radius:8px;background:rgba(2,8,5,0.85);border:1px solid rgba(56,189,248,0.25);">
+          <div style="min-width:0;">
+            <div class="mono" style="font-size:11px;font-weight:800;color:#fff;word-break:break-all;">${escHtml(f.name)}</div>
+            <div class="mono" style="font-size:9.5px;color:var(--muted);">${escHtml(f.folder || '')} · ${(Number(f.size||0)/1024).toFixed(1)} KB</div>
+          </div>
+          <button type="button" class="btn-sm amber mono" onclick="pullSessFile('${escHtml(f.url)}', '${escHtml(f.name)}', '${escHtml(f.folder || 'Sessrumnir')}')">🔒 ENCRYPT TO USB</button>
+        </div>
+      `).join('');
+    }
+  } catch (e) { if (msg) msg.textContent = 'Error querying Sessrumnir'; }
+}
+async function pullSessFile(url, name, folder) {
+  const msg = document.getElementById('usb-sess-msg');
+  const shash = resolveSessHash();
+  if (msg) msg.textContent = `Pulling ${name} over Reticulum & encrypting to USB...`;
+  const r = await fetch('/api/usb/sess-pull', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ hash: shash, url, name, folder: folder || 'Sessrumnir' })
+  });
+  const d = await r.json();
+  if (msg) msg.textContent = d.ok ? `Encrypted ${name} -> ${d.file.ipf1_name}` : (d.error || 'Sync failed');
+  refreshUsbVault();
+}
+
+function openDrawer() {
+  document.getElementById('drawer-backdrop').classList.add('open');
+  refreshPeers();
+}
+function closeDrawer() {
+  document.getElementById('drawer-backdrop').classList.remove('open');
+}
 
 let qrStream = null;
 let qrScanTimer = null;
@@ -1345,6 +2295,7 @@ window.addEventListener('paste', (ev) => {
     }
   }
 });
+
 let latestPairToken = '';
 
 async function loadPairBundle() {
@@ -1438,7 +2389,10 @@ function openContacts(prefillHash = '', prefillLabel = '') {
   }
   refreshContacts();
 }
-function closeContacts() { document.getElementById('contacts-backdrop').classList.remove('open'); }
+function closeContacts() {
+  document.getElementById('contacts-backdrop').classList.remove('open');
+}
+
 function parseInviteCardInput() {
   const raw = (document.getElementById('cb-card').value || '').trim();
   if (!raw) return;
@@ -1467,6 +2421,7 @@ function parseInviteCardInput() {
     document.getElementById('cb-msg').textContent = '32-hex hash extracted — enter a petname & click Save.';
   }
 }
+
 async function refreshContacts() {
   try {
     const r = await fetch(`/api/contacts?_t=${Date.now()}`);
@@ -1475,8 +2430,11 @@ async function refreshContacts() {
     const btn = document.getElementById('contacts-btn');
     if (btn) btn.textContent = '⚡ PAIR DEVICE';
     renderContactsList();
-  } catch (e) {}
+  } catch (e) {
+    console.warn('contacts refresh error', e);
+  }
 }
+
 function makeInviteCard(c) {
   const params = new URLSearchParams();
   if (c.label) params.set('label', c.label);
@@ -1485,6 +2443,7 @@ function makeInviteCard(c) {
   const pathPart = c.path && c.path !== '/' ? c.path : '';
   return `bifrost-card://${c.petname}@${c.hash}${pathPart}?${params.toString()}`;
 }
+
 async function copyInviteCard(petname) {
   const c = findContactByPetname(petname);
   if (!c) return;
@@ -1496,6 +2455,7 @@ async function copyInviteCard(petname) {
     msg.textContent = ok ? `Copied invite card for @${c.petname}!` : card;
   }
 }
+
 async function saveContact() {
   const msg = document.getElementById('cb-msg');
   if ((document.getElementById('cb-card').value || '').trim() && !(document.getElementById('cb-hash').value || '').trim()) {
@@ -1516,19 +2476,25 @@ async function saveContact() {
   msg.style.color = 'var(--muted)';
   msg.textContent = 'Saving...';
   try {
-    // Plain same-origin GET (no custom headers / no cache option -> zero WebKit CORS preflight on macOS)
     const r = await fetch(`/api/contacts/save?${params.toString()}`);
     const d = await r.json();
-    if (!d.ok) { msg.style.color = 'var(--danger)'; msg.textContent = d.error || 'Could not save contact.'; return; }
+    if (!d.ok) {
+      msg.style.color = 'var(--danger)';
+      msg.textContent = d.error || 'Could not save contact.';
+      return;
+    }
     savedContacts = d.contacts || [];
     document.getElementById('contacts-btn').textContent = `📒 CONTACTS (${savedContacts.length})`;
-    ['cb-card','cb-petname','cb-label','cb-hash','cb-notes'].forEach(id => document.getElementById(id).value = '');
+    document.getElementById('cb-card').value = '';
+    document.getElementById('cb-petname').value = '';
+    document.getElementById('cb-label').value = '';
+    document.getElementById('cb-hash').value = '';
+    document.getElementById('cb-notes').value = '';
     msg.style.color = 'var(--lime)';
     msg.textContent = `Saved locally (${savedContacts.length} contacts in ~/.config/bifrost/contacts.json).`;
     renderContactsList();
     refreshPeers();
   } catch (e) {
-    // Native Wry IPC fallback (zero HTTP / zero fetch)
     if (window.ipc && window.ipc.postMessage) {
       window.ipc.postMessage(JSON.stringify({ cmd: 'save_contact', card, petname, label, hash, notes }));
       ['cb-card','cb-petname','cb-label','cb-hash','cb-notes'].forEach(id => document.getElementById(id).value = '');
@@ -1541,6 +2507,7 @@ async function saveContact() {
     }
   }
 }
+
 async function deleteContact(petname) {
   try {
     const r = await fetch(`/api/contacts/delete?petname=${encodeURIComponent(petname)}&_t=${Date.now()}`);
@@ -1561,28 +2528,35 @@ async function deleteContact(petname) {
     }
   }
 }
+
 function renderContactsList() {
   const el = document.getElementById('contacts-list');
   if (!el) return;
   if (!savedContacts.length) {
-    el.innerHTML = `<div class="peer-card"><div class="mono" style="font-size:12px;color:var(--muted);">No saved contacts yet. Paste an invite card above or click "+ SAVE CONTACT" on any peer in NODES.</div></div>`;
+    el.innerHTML = `<div class="peer-card"><div class="mono" style="font-size:12px;color:var(--muted);">No saved contacts yet. Add one above or click "+ SAVE CONTACT" on any peer in NODES.</div></div>`;
     return;
   }
   const activeHashes = new Set((latestPeers || []).filter(p => p.active).map(p => p.hash));
   el.innerHTML = savedContacts.map(c => {
     const online = activeHashes.has(c.hash);
-    const petUri = `${c.scheme || 'bifrost'}://${c.petname}${c.path || '/'}`;
+    const scheme = c.scheme || 'bifrost';
+    const path = c.path || '/';
+    const petUri = `${scheme}://${c.petname}${path}`;
     return `
       <div class="peer-card">
         <div style="display:flex; justify-content:space-between; align-items:center; gap:8px;">
-          <h3 style="font-size:14px;">${escHtml(c.label || c.petname)}</h3>
-          <span class="status-chip ${online ? 'online' : 'waiting'} mono" style="padding:3px 8px;font-size:10px;">${online ? 'ONLINE' : 'SAVED'}</span>
+          <h3>${escHtml(c.label || c.petname)}</h3>
+          <span class="status-chip ${online ? 'online' : 'waiting'} mono" style="padding:3px 8px;font-size:10px;">
+            ${online ? 'ONLINE' : 'SAVED'}
+          </span>
         </div>
-        <div class="hash-box mono" style="color:#d9f99d;">${escHtml(petUri)} → ${escHtml(c.hash.slice(0, 12))}…${escHtml(c.hash.slice(-6))}</div>
+        <div class="hash-box mono" style="color:#d9f99d; border-color:rgba(132,204,22,0.3);">
+          ${escHtml(petUri)} <span style="color:var(--muted);">→ ${escHtml(c.hash.slice(0, 12))}…${escHtml(c.hash.slice(-6))}</span>
+        </div>
         ${c.notes ? `<div style="font-size:11px; color:var(--muted);">${escHtml(c.notes)}</div>` : ''}
         <div class="card-actions">
           <button class="btn-sm mono" onclick="window.location.href='${escHtml(petUri)}'">OPEN ${escHtml('@' + c.petname)}</button>
-          <button class="btn-sm mono" onclick="copyInviteCard('${escHtml(c.petname)}')">📋 COPY CARD</button>
+          <button class="btn-sm holo mono" onclick="copyInviteCard('${escHtml(c.petname)}')">📋 COPY INVITE CARD</button>
           <button class="btn-sm amber mono" onclick="deleteContact('${escHtml(c.petname)}')">✕</button>
         </div>
       </div>
@@ -1669,7 +2643,7 @@ async function refreshPeers() {
   try {
     const r = await fetch(`/api/peers?_t=${Date.now()}`);
     const d = await r.json();
-    llmHash = d.llm_hash || null;
+    if (d.llm_hash) llmHash = d.llm_hash;
     if (d.llm_model) llmModel = d.llm_model;
     if (d.client_id) {
       myClientId = d.client_id;
@@ -1712,7 +2686,7 @@ async function refreshPeers() {
           const camBadge = dev.has_camera ? ' · 📷 CAM' : '';
           const actionBtn = bridged
             ? `<button class="btn-sm mono" onclick="window.location.href='bifrost://${bridged.hash}/'">🟢 OPEN BIFROST →</button>`
-            : `<span style="font-size:10px;color:#fde68a;">Waiting for local Reticulum edge bridge...</span>`;
+            : `<span style="font-size:10px;color:#fde68a;">Waiting for Ventuno edge bridge...</span>`;
           return `<div style="display:flex;flex-direction:column;gap:5px;padding:8px;margin-top:6px;border-radius:8px;background:rgba(2,8,5,0.85);border:1px solid rgba(56,189,248,0.28);">
             <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;">
               <strong style="color:#fff;display:inline-flex;align-items:center;gap:6px;"><svg width="16" height="16" viewBox="0 0 36 36" fill="none" aria-hidden="true"><rect x="10" y="10" width="16" height="16" rx="3" stroke="#38bdf8" stroke-width="2" fill="rgba(56,189,248,0.16)"/><circle cx="18" cy="18" r="3.5" fill="#bef264"/><path d="M14 5v5M22 5v5M14 26v5M22 26v5M5 14h5M5 22h5M26 14h5M26 22h5" stroke="#7dd3fc" stroke-width="1.8" stroke-linecap="round"/></svg> ${escHtml(dev.name)}</strong>
@@ -1724,47 +2698,23 @@ async function refreshPeers() {
         }).join('');
       }
     }
+
     const peers = d.peers || [];
     latestPeers = peers;
     renderContactsList();
-    const bookmarks = d.bookmarks || [];
-
     document.getElementById('nodes-btn').textContent = `📡 NODES (${peers.length})`;
-    document.getElementById('listen-info').textContent = `Identity: ${d.identity} · Listener: ${d.rns_listen || 'outbound-only'}`;
+    document.getElementById('listen-info').textContent =
+      `Identity: ${d.identity} · Listener: ${d.rns_listen || 'outbound-only'}`;
 
-    const npuPeer = llmHash ? peers.find(p => p.hash === llmHash && p.active) : null;
-    const chip = document.getElementById('npu-chip');
-    const txt = document.getElementById('npu-status-text');
-    if (npuPeer) {
-      chip.className = 'status-chip online';
-      txt.textContent = `LOCAL AI · ${llmModel.toUpperCase()} ONLINE`;
-    } else {
-      chip.className = 'status-chip waiting';
-      txt.textContent = `LOCAL AI PEER · ${peers.length ? 'OPTIONAL' : 'WAITING FOR PEERS'}`;
-    }
-
-    // Dynamic bottom Ghost Dock from ~/.config/bifrost/bookmarks.json or discovered peers
-    const qb = document.getElementById('quickbar');
-    if (qb) {
-      if (bookmarks.length) {
-        qb.innerHTML = bookmarks.map(b => `<a class="dock-item" href="${escHtml(b.uri)}"><div class="dock-icon">${escHtml(b.icon||'🔒')}</div><div class="dock-label">${escHtml(b.label)}</div></a>`).join('')
-          + `<button type="button" class="dock-item" onclick="openDrawer()"><div class="dock-icon">📡</div><div class="dock-label">Nodes</div></button>`;
-      } else if (peers.length) {
-        qb.innerHTML = peers.slice(0, 6).map(p => `<a class="dock-item" href="bifrost://${p.hash}/"><div class="dock-icon">🔒</div><div class="dock-label">${escHtml(p.alias.slice(0, 12))}</div></a>`).join('')
-          + `<a class="dock-item" href="bifrost://home/qr-sheet"><div class="dock-icon">🖨️</div><div class="dock-label">QR Tags</div></a>`
-          + `<button type="button" class="dock-item" onclick="openDrawer()"><div class="dock-icon">📡</div><div class="dock-label">Nodes</div></button>`;
-      }
-    }
-
-    // Update Stark / TRON HUD live counts + interactive filter
+    // Update Ghost Ironman / TRON HUD live counts + interactive filter
     function classifyPeer(p) {
       const a = (p.alias || '').toLowerCase();
       if (a.includes('esp32') || a.includes('lora') || a.includes('nano')) return 'spark';
-      if ((llmHash && p.hash === llmHash) || a.includes('npu') || a.includes('llm')) return 'ai';
-      if (a.includes('site') || a.includes('sess') || a.includes('micro')) return 'site';
-      if (a.includes('asgaard') || a.includes('relay') || a.includes('host')) return 'asgaard';
-      if (a.includes('forge') || a.includes('huginn') || a.includes('app')) return 'app';
-      return 'site';
+      if (p.hash === llmHash || a.includes('npu') || a.includes('llm')) return 'ai';
+      if (p.hash === '7b940270ec9ce7685a533112fd603723' || a.includes('site') || a.includes('sess')) return 'site';
+      if (p.hash === 'bf8ac1797077050ed362a74d55e121bb' || a.includes('asgaard') || a.includes('dell') || a.includes('ventuno')) return 'asgaard';
+      if (['646f21f37516483534ee65dd42f7d08f', '1e31e16e9cc7e7a2c42a91ddd2282025', '9229b16d5c1b1a3435d842e9a595e1f2'].includes(p.hash) || a.includes('forge') || a.includes('huginn')) return 'app';
+      return 'app';
     }
     const sparkCount = new Set([
       ...lanDevs.map(x => (x.name || '').toLowerCase()),
@@ -1788,6 +2738,17 @@ async function refreshPeers() {
     const linksEl = document.getElementById('hud-core-links');
     if (linksEl) linksEl.textContent = `${peers.filter(p => p.active).length} LIVE · ${(window.__meshFilter || 'all').toUpperCase()}`;
 
+    const npuPeer = peers.find(p => p.hash === llmHash || p.alias.includes('npu') || p.alias.includes('ventuno'));
+    const chip = document.getElementById('npu-chip');
+    const txt = document.getElementById('npu-status-text');
+    if (npuPeer && npuPeer.active) {
+      chip.className = 'status-chip online';
+      txt.textContent = `VENTUNO Q · ${llmModel.toUpperCase()} ONLINE`;
+    } else {
+      chip.className = 'status-chip waiting';
+      txt.textContent = `VENTUNO Q NPU · LINKING...`;
+    }
+
     const list = document.getElementById('peers-list');
     const activeFilter = window.__meshFilter || 'all';
     const filteredPeers = activeFilter === 'all'
@@ -1797,7 +2758,7 @@ async function refreshPeers() {
           return activeFilter === 'app' ? (cat === 'app' || cat === 'asgaard') : (cat === activeFilter);
         });
     if (!filteredPeers.length) {
-      list.innerHTML = `<div class="peer-card"><div class="mono" style="font-size:12px;color:var(--muted);">${peers.length ? 'No nodes in this filter. Click ALL NODES or RNS CORE.' : 'No 0-port Ghost peers announced yet.<br/><br/>Start the local demo vault:<br/><code>python3 examples/demo-vault/server.py</code><br/><code>citadel-vault-daemon --upstream http://127.0.0.1:8080 --rns-peer 127.0.0.1:14290</code>'}</div></div>`;
+      list.innerHTML = `<div class="peer-card"><div class="mono" style="font-size:12px;color:var(--muted);">${peers.length ? 'No nodes in this filter. Click ALL NODES or RNS CORE.' : 'Waiting for 0-port Ghost peers to announce...'}</div></div>`;
       return;
     }
 
@@ -1810,41 +2771,91 @@ async function refreshPeers() {
     };
 
     list.innerHTML = filteredPeers.map(p => {
+      const known = {
+        '9229b16d5c1b1a3435d842e9a595e1f2': { label: '🐦‍⬛ Huginn RNS · Dell Ghost (Local P2P)', kind: 'huginn' },
+        '1e31e16e9cc7e7a2c42a91ddd2282025': { label: '🐦‍⬛ Huginn RNS · Ventuno-TWO (40 TOPS NPU)', kind: 'huginn' },
+        '646f21f37516483534ee65dd42f7d08f': { label: '⚒️ IronPass Forge · Sovereign DPP Studio (Ventuno NPU)', kind: 'forge' },
+        '7b940270ec9ce7685a533112fd603723': { label: 'guatemala · Citadel Sessrumnir + C270 + DPPs', kind: 'gua' },
+        'bf8ac1797077050ed362a74d55e121bb': { label: 'Ventuno-TWO · Asgaard Enterprise', kind: 'asg' },
+        '7c59bece4ec5f6e0dd1a063eca029b30': { label: 'Ventuno-TWO · Qwen3-4B 40 TOPS NPU', kind: 'npu' },
+      }[p.hash];
       const saved = findContactByHash(p.hash);
-      const displayName = saved ? `${saved.label} (@${saved.petname})` : p.alias;
-      const target = saved ? escHtml(saved.petname) : p.hash;
-      const cm = catMeta[classifyPeer(p)] || catMeta.site;
+      const title = saved ? `${saved.label} (@${saved.petname})` : (known ? known.label : p.alias);
+      const kind = known ? known.kind : 'other';
+      const saveBtn = `<button class="btn-sm holo mono" onclick="closeDrawer(); openContacts('${escHtml(p.hash)}', '${escHtml(known ? known.label : p.alias)}')">${saved ? '✎ EDIT CONTACT' : '＋ SAVE CONTACT'}</button>`;
+      let actions = '';
+      if (kind === 'npu') {
+        actions = `<button class="btn-sm mono" onclick="closeDrawer(); document.getElementById('omni-input').focus();">✦ CHAT IN OMNIBOX</button> ${saveBtn}`;
+      } else if (kind === 'huginn') {
+        actions = `
+          <button class="btn-sm holo mono" onclick="window.location.href='bifrost://${saved ? escHtml(saved.petname) : p.hash}/'">🐦‍⬛ OPEN HUGINN CHAT</button>
+          ${saveBtn}
+        `;
+      } else if (kind === 'forge') {
+        actions = `
+          <button class="btn-sm amber mono" onclick="window.location.href='bifrost://${saved ? escHtml(saved.petname) : p.hash}/'">⚒️ OPEN IRONPASS FORGE</button>
+          <button class="btn-sm holo mono" onclick="window.location.href='ironpass://${saved ? escHtml(saved.petname) : p.hash}/dpp/drone-01'">📜 DRONE DPP + LEDGER</button>
+          ${saveBtn}
+        `;
+      } else if (kind === 'gua') {
+        actions = `
+          <button class="btn-sm mono" onclick="window.location.href='bifrost://${saved ? escHtml(saved.petname) : p.hash}/sess/'">SESSRUMNIR + CAM</button>
+          <button class="btn-sm holo mono" onclick="window.location.href='bifrost://${saved ? escHtml(saved.petname) : p.hash}/'">MICROSITE</button>
+          <button class="btn-sm amber mono" onclick="window.location.href='ironpass://${saved ? escHtml(saved.petname) : p.hash}/dpp/drone-01'">DRONE DPP</button>
+          ${saveBtn}
+        `;
+      } else {
+        actions = `
+          <button class="btn-sm mono" onclick="window.location.href='bifrost://${saved ? escHtml(saved.petname) : p.hash}/'">OPEN APP</button>
+          <button class="btn-sm amber mono" onclick="window.location.href='ironpass://${saved ? escHtml(saved.petname) : p.hash}/api/status'">JSON PROBE</button>
+          ${saveBtn}
+        `;
+      }
+      const cm = catMeta[classifyPeer(p)] || catMeta.app;
       return `
-      <div class="peer-card">
-        <div style="display:flex; justify-content:space-between; align-items:center; gap:8px;">
-          <div style="display:flex; align-items:center; gap:7px; flex-wrap:wrap;">
-            <span class="cat-pill mono" style="color:${cm.col};border-color:${cm.col};background:${cm.bg};">${cm.svg}${cm.txt}</span>
-            <h3 style="font-size:14px;">${escHtml(displayName)}</h3>
+        <div class="peer-card">
+          <div style="display:flex; justify-content:space-between; align-items:center; gap:8px;">
+            <div style="display:flex; align-items:center; gap:7px; flex-wrap:wrap;">
+              <span class="cat-pill mono" style="color:${cm.col};border-color:${cm.col};background:${cm.bg};">${cm.svg}${cm.txt}</span>
+              <h3>${escHtml(title)}</h3>
+            </div>
+            <span class="status-chip ${p.active ? 'online' : 'waiting'} mono" style="padding:3px 8px;font-size:10px;">
+              ${p.active ? 'X25519 LIVE' : 'LINKING'}
+            </span>
           </div>
-          <span class="status-chip ${p.active ? 'online' : 'waiting'} mono" style="padding:3px 8px;font-size:10px;">${p.active ? 'X25519 LIVE' : 'LINKING'}</span>
+          <div class="hash-box mono">bifrost://${p.hash}/</div>
+          <div class="stats-row mono">
+            <span>Reqs: ${p.requests}</span>
+            <span>Wire: ${(p.wire_bytes/1024).toFixed(1)} KB</span>
+            <span>Chunks: ${p.chunks_rx}</span>
+          </div>
+          <div class="card-actions">${actions}</div>
         </div>
-        <div class="hash-box mono">bifrost://${p.hash}/</div>
-        <div class="stats-row mono">
-          <span>Reqs: ${p.requests}</span>
-          <span>Wire: ${(p.wire_bytes/1024).toFixed(1)} KB</span>
-          <span>Chunks: ${p.chunks_rx}</span>
-        </div>
-        <div class="card-actions">
-          <button class="btn-sm mono" onclick="window.location.href='bifrost://${target}/'">OPEN GHOST SITE →</button>
-          <button class="btn-sm amber mono" onclick="window.location.href='ironpass://${target}/dpp/demo-01'">OPEN DEMO DPP + LEDGER</button>
-          <button class="btn-sm mono" onclick="closeDrawer(); openContacts('${escHtml(p.hash)}', '${escHtml(p.alias)}')">${saved ? '✎ EDIT CONTACT' : '＋ SAVE CONTACT'}</button>
-        </div>
-      </div>
-    `;
+      `;
     }).join('');
   } catch (err) {
     document.getElementById('peers-list').innerHTML = `<div class="peer-card"><div class="mono" style="font-size:12px;color:var(--danger);">Error: ${escHtml(err)}</div></div>`;
   }
 }
 
+async function probeJson() {
+  const target = document.getElementById('dpp-target').value.trim() || 'default';
+  const path = document.getElementById('dpp-path').value.trim() || '/api/status';
+  const out = document.getElementById('dpp-out');
+  out.textContent = `Fetching pure JSON over encrypted Reticulum from ${target}${path}...`;
+  try {
+    const r = await fetch(`bifrost://home/api/dpp-fetch?target=${encodeURIComponent(target)}&path=${encodeURIComponent(path)}`);
+    const d = await r.json();
+    out.textContent = JSON.stringify(d, null, 2);
+  } catch (e) {
+    out.textContent = `Error: ${e}`;
+  }
+}
+
 selectAgent('heimdal', false);
 refreshContacts();
 refreshPeers();
+refreshUsbVault();
 setInterval(refreshPeers, 3000);
 </script>
 </body>
@@ -1853,11 +2864,12 @@ setInterval(refreshPeers, 3000);
 
 pub const HUD_INIT_SCRIPT: &str = r##"
 (function() {
+  // Safe RAM-only Storage shim for custom URI schemes in WebKitGTK incognito mode
   function ensureStorage(name) {
     try {
       const s = window[name];
-      s.setItem('__bifrost_probe', '1');
-      s.removeItem('__bifrost_probe');
+      s.setItem('__citadel_probe', '1');
+      s.removeItem('__citadel_probe');
     } catch (_) {
       const mem = Object.create(null);
       const shim = {
@@ -1874,9 +2886,9 @@ pub const HUD_INIT_SCRIPT: &str = r##"
   ensureStorage('localStorage');
   ensureStorage('sessionStorage');
 
-  if (window.__bifrostHudMounted) return;
+  if (window.__citadelHudMounted) return;
   if (window.location.protocol !== 'bifrost:' && window.location.protocol !== 'citadel:' && window.location.protocol !== 'ironpass:') return;
-  window.__bifrostHudMounted = true;
+  window.__citadelHudMounted = true;
 
   const isHomePage = (window.location.protocol === 'bifrost:' || window.location.protocol === 'citadel:') && window.location.hostname === 'home';
 
@@ -1885,7 +2897,7 @@ pub const HUD_INIT_SCRIPT: &str = r##"
   let streamSeq = 0;
   let navTransitActive = false;
   let overlayVisible = false;
-  let overlayMode = 'modal';
+  let overlayMode = 'modal'; // 'modal' (navigation/boot) | 'dock' (in-app 3D/asset stream)
   let overlayTarget = window.location.href;
   let overlayStart = Date.now();
   let showTimer = null;
@@ -1897,6 +2909,10 @@ pub const HUD_INIT_SCRIPT: &str = r##"
 
   function shortTargetLabel(raw) {
     const s = String(raw || '').trim();
+    if (s.includes('bf8ac1797077050ed362a74d55e121bb')) return '⚡ Asgaard Enterprise · bf8ac179…21bb';
+    if (s.includes('646f21f37516483534ee65dd42f7d08f')) return '⚒️ IronPass Forge · 646f21f3…d08f';
+    if (s.includes('7b940270ec9ce7685a533112fd603723')) return s.includes('/sess') ? '🛡️ Sessrumnir · Citadel Vault' : '🌐 Citadel Microsite · 05b43a1c…eb73';
+    if (s.includes('9229b16d5c1b1a3435d842e9a595e1f2') || s.includes('1e31e16e9cc7e7a2c42a91ddd2282025')) return '🐦‍⬛ Huginn RNS Chat';
     if (s.length > 52) return s.slice(0, 26) + '…' + s.slice(-18);
     return s || 'Reticulum Ghost Vault';
   }
@@ -1952,14 +2968,18 @@ pub const HUD_INIT_SCRIPT: &str = r##"
       #__bf_rns_overlay.visible { display: flex; opacity: 1; }
       #__bf_rns_overlay.mode-modal {
         inset: 34px 0 0 0; align-items: center; justify-content: center;
-        background: radial-gradient(circle at 50% 40%, rgba(4, 24, 16, 0.86), rgba(2, 6, 4, 0.92));
-        backdrop-filter: blur(8px); pointer-events: auto;
+        background: radial-gradient(circle at 50% 40%, rgba(4, 24, 16, 0.92), rgba(2, 6, 4, 0.96));
+        pointer-events: auto;
       }
-      #__bf_rns_overlay.mode-dock { right: 16px; bottom: 16px; width: min(410px, calc(100vw - 32px)); pointer-events: auto; }
+      #__bf_rns_overlay.mode-dock {
+        right: 16px; bottom: 16px; width: min(410px, calc(100vw - 32px));
+        pointer-events: auto;
+      }
       .__bf_card {
         width: 100%; max-width: 500px;
         background: linear-gradient(160deg, rgba(5, 16, 11, 0.97), rgba(3, 10, 14, 0.97));
-        border: 1px solid rgba(56, 189, 248, 0.45); border-radius: 14px; padding: 16px 18px;
+        border: 1px solid rgba(56, 189, 248, 0.45);
+        border-radius: 14px; padding: 16px 18px;
         box-shadow: 0 18px 54px rgba(0, 0, 0, 0.72), 0 0 28px rgba(16, 185, 129, 0.16);
         animation: __bfFadeIn .22s ease-out;
       }
@@ -1968,9 +2988,17 @@ pub const HUD_INIT_SCRIPT: &str = r##"
       .__bf_title { font-size: 11.5px; font-weight: 800; letter-spacing: .08em; color: #bef264; display: flex; align-items: center; gap: 7px; }
       .__bf_dot { width: 8px; height: 8px; border-radius: 50%; background: #38bdf8; box-shadow: 0 0 10px #38bdf8; animation: __bfPulse 1.1s infinite ease-in-out; }
       .__bf_meta { display: flex; align-items: center; gap: 8px; font-size: 10.5px; color: #7dd3fc; }
-      .__bf_close { background: rgba(148,163,184,0.12); border: 1px solid rgba(148,163,184,0.28); color: #cbd5e1; border-radius: 6px; padding: 2px 7px; font-size: 10px; cursor: pointer; font-family: inherit; }
+      .__bf_close {
+        background: rgba(148,163,184,0.12); border: 1px solid rgba(148,163,184,0.28);
+        color: #cbd5e1; border-radius: 6px; padding: 2px 7px; font-size: 10px;
+        cursor: pointer; font-family: inherit;
+      }
       .__bf_close:hover { background: rgba(248,113,113,0.2); color: #fecaca; border-color: rgba(248,113,113,0.45); }
-      .__bf_target { font-size: 11px; color: #e0f2fe; background: rgba(2, 8, 5, 0.85); border: 1px solid rgba(56, 189, 248, 0.28); border-radius: 8px; padding: 5px 9px; margin-bottom: 11px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+      .__bf_target {
+        font-size: 11px; color: #e0f2fe; background: rgba(2, 8, 5, 0.85);
+        border: 1px solid rgba(56, 189, 248, 0.28); border-radius: 8px;
+        padding: 5px 9px; margin-bottom: 11px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+      }
       .__bf_bridge { width: 100%; height: 68px; display: block; margin-bottom: 10px; }
       .__bf_steps { display: flex; flex-direction: column; gap: 5px; margin-bottom: 10px; font-size: 10.5px; }
       .__bf_step { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 4px 8px; border-radius: 7px; background: rgba(2, 9, 6, 0.72); border: 1px solid rgba(148, 198, 168, 0.14); }
@@ -1979,7 +3007,14 @@ pub const HUD_INIT_SCRIPT: &str = r##"
       .__bf_bar_wrap { height: 5px; border-radius: 999px; background: rgba(15, 23, 42, 0.9); overflow: hidden; border: 1px solid rgba(56,189,248,0.25); margin-bottom: 8px; }
       .__bf_bar_fill { width: 42%; height: 100%; border-radius: 999px; background: linear-gradient(90deg, #10b981, #38bdf8, #84cc16); animation: __bfShimmer 1.35s infinite linear; }
       .__bf_cipher { font-size: 9.5px; color: #6ee7b7; opacity: .82; display: flex; justify-content: space-between; gap: 8px; overflow: hidden; white-space: nowrap; }
-      #__bf_cache_toast { position: fixed; top: 42px; right: 14px; z-index: 2147483646; padding: 5px 11px; border-radius: 999px; background: rgba(4, 24, 14, 0.94); border: 1px solid rgba(132, 204, 22, 0.55); color: #bef264; font-family: ui-monospace, Menlo, monospace; font-size: 10.5px; font-weight: 800; box-shadow: 0 6px 20px rgba(0,0,0,0.5); pointer-events: none; opacity: 0; transition: opacity .22s ease; }
+      #__bf_cache_toast {
+        position: fixed; top: 42px; right: 14px; z-index: 2147483646;
+        padding: 5px 11px; border-radius: 999px;
+        background: rgba(4, 24, 14, 0.94); border: 1px solid rgba(132, 204, 22, 0.55);
+        color: #bef264; font-family: ui-monospace, Menlo, monospace; font-size: 10.5px; font-weight: 800;
+        box-shadow: 0 6px 20px rgba(0,0,0,0.5); pointer-events: none;
+        opacity: 0; transition: opacity .22s ease;
+      }
       #__bf_cache_toast.show { opacity: 1; }
     `;
     (document.head || document.documentElement).appendChild(st);
@@ -1995,7 +3030,7 @@ pub const HUD_INIT_SCRIPT: &str = r##"
     el.innerHTML = `
       <div class="__bf_card">
         <div class="__bf_head">
-          <div class="__bf_title"><span class="__bf_dot"></span><span>ᛉ BIFROST // RETICULUM ENCRYPTED TUNNEL</span></div>
+          <div class="__bf_title"><span class="__bf_dot"></span><span id="__bf_rns_heading">ᛉ BIFROST // RETICULUM ENCRYPTED TUNNEL</span></div>
           <div class="__bf_meta">
             <span id="__bf_rns_elapsed">0.0s</span>
             <button type="button" class="__bf_close" id="__bf_rns_hide">✕</button>
@@ -2026,7 +3061,7 @@ pub const HUD_INIT_SCRIPT: &str = r##"
             <text x="0" y="9" text-anchor="middle" fill="#bef264" font-size="7.5" font-weight="800" font-family="ui-monospace,monospace">AES-256</text>
           </g>
           <rect x="370" y="14" width="84" height="40" rx="9" fill="#06140d" stroke="#10b981" stroke-width="1.3"/>
-          <text x="412" y="31" text-anchor="middle" fill="#6ee7b7" font-size="8.5" font-weight="800" font-family="ui-monospace,monospace">GHOST VAULT</text>
+          <text x="412" y="31" text-anchor="middle" fill="#6ee7b7" font-size="8.5" font-weight="800" font-family="ui-monospace,monospace">CITADEL VAULT</text>
           <text x="412" y="44" text-anchor="middle" fill="#7ea18d" font-size="7.5" font-family="ui-monospace,monospace">0 OPEN PORTS</text>
         </svg>
         <div class="__bf_steps">
@@ -2043,7 +3078,12 @@ pub const HUD_INIT_SCRIPT: &str = r##"
     `;
     document.body.appendChild(el);
     const hideBtn = document.getElementById('__bf_rns_hide');
-    if (hideBtn) hideBtn.onclick = () => { userDismissed = true; hideOverlayImmediate(); };
+    if (hideBtn) {
+      hideBtn.onclick = () => {
+        userDismissed = true;
+        hideOverlayImmediate();
+      };
+    }
     return el;
   }
 
@@ -2051,7 +3091,11 @@ pub const HUD_INIT_SCRIPT: &str = r##"
     if (!document.body) return;
     injectLoaderStyles();
     let t = document.getElementById('__bf_cache_toast');
-    if (!t) { t = document.createElement('div'); t.id = '__bf_cache_toast'; document.body.appendChild(t); }
+    if (!t) {
+      t = document.createElement('div');
+      t.id = '__bf_cache_toast';
+      document.body.appendChild(t);
+    }
     t.textContent = `💾 ENCRYPTED CACHE HIT · ${label}`;
     t.classList.add('show');
     if (cacheToastTimer) clearTimeout(cacheToastTimer);
@@ -2076,13 +3120,15 @@ pub const HUD_INIT_SCRIPT: &str = r##"
     const hexEl = document.getElementById('__bf_rns_hex');
     if (elEl) elEl.textContent = `${elapsed}s`;
     if (tgtEl) tgtEl.textContent = shortTargetLabel(overlayTarget);
+
     const items = Array.from(activeStreams.values());
     if (navTransitActive) {
       if (step3) step3.textContent = '⚡ 03 · NEGOTIATING ENCRYPTED RETICULUM PAYLOAD…';
       if (badge) badge.textContent = 'TRANSIT';
     } else if (items.length > 0) {
+      const first = items[0].label;
       const extra = items.length > 1 ? ` (+${items.length - 1} queued)` : '';
-      if (step3) step3.textContent = `⚡ 03 · STREAMING ${items[0].label}${extra}`;
+      if (step3) step3.textContent = `⚡ 03 · STREAMING ${first}${extra}`;
       if (badge) badge.textContent = `${items.length} ACTIVE`;
     } else if (!pageBootDone) {
       if (step3) step3.textContent = '⚡ 03 · DECRYPTING SOVEREIGN APP BUNDLE…';
@@ -2102,7 +3148,9 @@ pub const HUD_INIT_SCRIPT: &str = r##"
     el.className = `visible mode-${overlayMode}`;
     overlayVisible = true;
     renderOverlayContent();
-    if (!tickerTimer) tickerTimer = setInterval(renderOverlayContent, 160);
+    if (!tickerTimer) {
+      tickerTimer = setInterval(renderOverlayContent, 160);
+    }
   }
 
   function hideOverlayImmediate() {
@@ -2115,7 +3163,10 @@ pub const HUD_INIT_SCRIPT: &str = r##"
   }
 
   function scheduleOverlayUpdate() {
-    if (navTransitActive) { showOverlay('modal', overlayTarget); return; }
+    if (navTransitActive) {
+      showOverlay('modal', overlayTarget);
+      return;
+    }
     const busy = activeStreams.size > 0 || (!isHomePage && !pageBootDone);
     if (busy) {
       if (hideTimer) { clearTimeout(hideTimer); hideTimer = null; }
@@ -2123,7 +3174,9 @@ pub const HUD_INIT_SCRIPT: &str = r##"
         const mode = pageBootDone ? 'dock' : 'modal';
         showTimer = setTimeout(() => {
           showTimer = null;
-          if (activeStreams.size > 0 || (!isHomePage && !pageBootDone)) showOverlay(mode, window.location.href);
+          if (activeStreams.size > 0 || (!isHomePage && !pageBootDone)) {
+            showOverlay(mode, window.location.href);
+          }
         }, 260);
       } else if (overlayVisible) {
         renderOverlayContent();
@@ -2136,7 +3189,10 @@ pub const HUD_INIT_SCRIPT: &str = r##"
         if (step3) step3.textContent = '✓ 03 · DECRYPTED & VERIFIED IN LOCAL RAM';
         if (badge) badge.textContent = 'DONE';
         if (hideTimer) clearTimeout(hideTimer);
-        hideTimer = setTimeout(() => { userDismissed = false; hideOverlayImmediate(); }, 380);
+        hideTimer = setTimeout(() => {
+          userDismissed = false;
+          hideOverlayImmediate();
+        }, 380);
       }
     }
   }
@@ -2152,6 +3208,7 @@ pub const HUD_INIT_SCRIPT: &str = r##"
   }
   window.__bifrostShowTransit = beginTransit;
 
+  // Hook fetch() to visualize live Reticulum streaming (3D models, APIs, lazy JS chunks)
   if (typeof window.fetch === 'function') {
     const origFetch = window.fetch.bind(window);
     window.fetch = function(input, init) {
@@ -2178,6 +3235,7 @@ pub const HUD_INIT_SCRIPT: &str = r##"
     };
   }
 
+  // Hook XMLHttpRequest so Three.js OBJLoader / GLTFLoader show live Reticulum encryption progress
   if (typeof window.XMLHttpRequest === 'function') {
     const origOpen = XMLHttpRequest.prototype.open;
     const origSend = XMLHttpRequest.prototype.send;
@@ -2192,7 +3250,7 @@ pub const HUD_INIT_SCRIPT: &str = r##"
         const label = cleanAssetName(url);
         activeStreams.set(id, { label, startedAt: Date.now() });
         scheduleOverlayUpdate();
-        this.addEventListener('loadend', () => {
+        const done = () => {
           try {
             if (this.getResponseHeader && this.getResponseHeader('x-bifrost-cache') === 'HIT-ENC') {
               if (/\.(glb|gltf|obj|stl|js|wasm)$/i.test(label)) flashCacheToast(label);
@@ -2200,32 +3258,46 @@ pub const HUD_INIT_SCRIPT: &str = r##"
           } catch (_) {}
           activeStreams.delete(id);
           scheduleOverlayUpdate();
-        }, { once: true });
+        };
+        this.addEventListener('loadend', done, { once: true });
       }
       return origSend.apply(this, arguments);
     };
   }
 
+  // Show instant animated transit modal when clicking any bifrost://, ironpass://, or citadel:// link
   document.addEventListener('click', (ev) => {
     const a = ev.target && ev.target.closest ? ev.target.closest('a[href]') : null;
     if (!a) return;
     const href = a.getAttribute('href') || '';
-    if (/^(bifrost|citadel|ironpass):\/\//i.test(href)) beginTransit(href);
+    if (/^(bifrost|citadel|ironpass):\/\//i.test(href)) {
+      beginTransit(href);
+    }
   }, true);
 
   window.addEventListener('pageshow', () => {
     navTransitActive = false;
-    if (document.readyState === 'complete') { pageBootDone = true; scheduleOverlayUpdate(); }
+    if (document.readyState === 'complete') {
+      pageBootDone = true;
+      scheduleOverlayUpdate();
+    }
   });
-  window.addEventListener('load', () => { pageBootDone = true; navTransitActive = false; scheduleOverlayUpdate(); });
+  window.addEventListener('load', () => {
+    pageBootDone = true;
+    navTransitActive = false;
+    scheduleOverlayUpdate();
+  });
 
-  if (!isHomePage && !pageBootDone) scheduleOverlayUpdate();
+  if (!isHomePage && !pageBootDone) {
+    scheduleOverlayUpdate();
+  }
+
   if (isHomePage) return;
 
   function mountHud() {
-    if (!document.body || document.getElementById('__bifrost_ghost_hud')) return;
+    if (!document.body || document.getElementById('__citadel_ghost_hud')) return;
     const bar = document.createElement('div');
-    bar.id = '__bifrost_ghost_hud';
+    bar.id = '__citadel_ghost_hud';
     bar.style.cssText = [
       'position:fixed', 'top:0', 'left:0', 'right:0', 'height:34px', 'z-index:2147483647',
       'background:rgba(2,8,5,0.95)', 'border-bottom:1px solid rgba(132,204,22,0.45)',
@@ -2235,33 +3307,56 @@ pub const HUD_INIT_SCRIPT: &str = r##"
     ].join(';');
 
     bar.innerHTML = `
-      <button id="__bf_home" style="background:rgba(132,204,22,0.18);border:1px solid rgba(132,204,22,0.55);color:#bef264;border-radius:6px;padding:3px 9px;cursor:pointer;font-weight:800;font-family:inherit;font-size:11px;white-space:nowrap;">ᛉ BIFROST</button>
+      <button id="__ch_home" style="background:rgba(132,204,22,0.18);border:1px solid rgba(132,204,22,0.55);color:#bef264;border-radius:6px;padding:3px 9px;cursor:pointer;font-weight:800;font-family:inherit;font-size:11px;white-space:nowrap;">ᛉ BIFROST</button>
       <span title="{{BIFROST_BUILD_TAG}}" style="padding:2px 7px;border-radius:999px;background:rgba(56,189,248,0.14);border:1px solid rgba(56,189,248,0.45);color:#7dd3fc;font-size:10px;font-weight:800;white-space:nowrap;">{{BIFROST_SHORT_TAG}}</span>
-      <button id="__bf_back" style="background:transparent;border:1px solid rgba(16,185,129,0.4);color:#a7f3d0;border-radius:6px;padding:3px 7px;cursor:pointer;font-family:inherit;">←</button>
-      <button id="__bf_reload" style="background:transparent;border:1px solid rgba(16,185,129,0.4);color:#a7f3d0;border-radius:6px;padding:3px 7px;cursor:pointer;font-family:inherit;">↻</button>
-      <input id="__bf_addr" style="flex:1;min-width:120px;background:rgba(0,0,0,0.65);border:1px solid rgba(56,189,248,0.4);color:#e0f2fe;border-radius:6px;padding:4px 9px;font-family:inherit;font-size:11.5px;outline:none;" />
-      <span style="padding:3px 8px;border-radius:999px;background:rgba(16,185,129,0.16);border:1px solid rgba(16,185,129,0.45);color:#6ee7b7;font-size:10px;font-weight:800;white-space:nowrap;">🔒 X25519+Ed25519 · 0 HTTP PORTS</span>
+      <button id="__ch_back" style="background:transparent;border:1px solid rgba(16,185,129,0.4);color:#a7f3d0;border-radius:6px;padding:3px 7px;cursor:pointer;font-family:inherit;">←</button>
+      <button id="__ch_reload" style="background:transparent;border:1px solid rgba(16,185,129,0.4);color:#a7f3d0;border-radius:6px;padding:3px 7px;cursor:pointer;font-family:inherit;">↻</button>
+      <button data-ch-nav="bifrost://9229b16d5c1b1a3435d842e9a595e1f2/" style="background:rgba(0,240,255,0.14);border:1px solid rgba(0,240,255,0.48);color:#67e8f9;border-radius:6px;padding:3px 8px;cursor:pointer;font-weight:800;font-family:inherit;font-size:10.5px;white-space:nowrap;">🐦‍⬛ Huginn</button>
+      <button data-ch-nav="bifrost://646f21f37516483534ee65dd42f7d08f/" style="background:rgba(245,158,11,0.16);border:1px solid rgba(245,158,11,0.52);color:#fde68a;border-radius:6px;padding:3px 8px;cursor:pointer;font-weight:800;font-family:inherit;font-size:10.5px;white-space:nowrap;">⚒️ Forge</button>
+      <button data-ch-nav="bifrost://7b940270ec9ce7685a533112fd603723/" style="background:rgba(56,189,248,0.13);border:1px solid rgba(56,189,248,0.42);color:#bae6fd;border-radius:6px;padding:3px 8px;cursor:pointer;font-weight:700;font-family:inherit;font-size:10.5px;white-space:nowrap;">🌐 Microsite</button>
+      <button data-ch-nav="bifrost://7b940270ec9ce7685a533112fd603723/sess/" style="background:rgba(16,185,129,0.13);border:1px solid rgba(16,185,129,0.42);color:#a7f3d0;border-radius:6px;padding:3px 8px;cursor:pointer;font-weight:700;font-family:inherit;font-size:10.5px;white-space:nowrap;">🛡️ Sessrumnir</button>
+      <button data-ch-nav="ironpass://7b940270ec9ce7685a533112fd603723/dpp/drone-01" style="background:rgba(245,158,11,0.13);border:1px solid rgba(245,158,11,0.42);color:#fde68a;border-radius:6px;padding:3px 8px;cursor:pointer;font-weight:700;font-family:inherit;font-size:10.5px;white-space:nowrap;">📜 DPP + Ledger</button>
+      <button data-ch-nav="bifrost://home/usb-vault" style="background:rgba(16,185,129,0.18);border:1px solid rgba(16,185,129,0.52);color:#6ee7b7;border-radius:6px;padding:3px 8px;cursor:pointer;font-weight:800;font-family:inherit;font-size:10.5px;white-space:nowrap;">🔑 USB Vault</button>
+      <input id="__ch_addr" style="flex:1;min-width:120px;background:rgba(0,0,0,0.65);border:1px solid rgba(56,189,248,0.4);color:#e0f2fe;border-radius:6px;padding:4px 9px;font-family:inherit;font-size:11.5px;outline:none;" />
+      <span style="padding:3px 8px;border-radius:999px;background:rgba(16,185,129,0.16);border:1px solid rgba(16,185,129,0.45);color:#6ee7b7;font-size:10px;font-weight:800;white-space:nowrap;">🔒 0 HTTP PORTS</span>
     `;
     document.body.prepend(bar);
     document.body.style.paddingTop = '34px';
 
-    const addr = document.getElementById('__bf_addr');
+    bar.querySelectorAll('[data-ch-nav]').forEach((b) => {
+      b.onclick = () => {
+        const dest = b.getAttribute('data-ch-nav');
+        beginTransit(dest);
+        window.location.href = dest;
+      };
+    });
+
+    const addr = document.getElementById('__ch_addr');
     addr.value = window.location.href;
     addr.addEventListener('keydown', (e) => {
       if (e.key === 'Enter') {
         let v = addr.value.trim();
         const hybrid = v.match(/#ip=([^\s]+)/i);
-        if (hybrid && hybrid[1]) v = 'ironpass://' + hybrid[1].replace(/^\/+/, '');
-        else if (v && !v.includes('://')) v = 'bifrost://' + v;
-        if (v) { beginTransit(v); window.location.href = v; }
+        if (hybrid && hybrid[1]) {
+          v = 'ironpass://' + hybrid[1].replace(/^\/+/, '');
+        } else if (v && !v.includes('://')) {
+          v = 'bifrost://' + v;
+        }
+        if (v) {
+          beginTransit(v);
+          window.location.href = v;
+        }
       }
     });
-    document.getElementById('__bf_home').onclick = () => { window.location.href = 'bifrost://home/'; };
-    document.getElementById('__bf_back').onclick = () => window.history.back();
-    document.getElementById('__bf_reload').onclick = () => { beginTransit(window.location.href); window.location.reload(); };
+    document.getElementById('__ch_home').onclick = () => { window.location.href = 'bifrost://home/'; };
+    document.getElementById('__ch_back').onclick = () => window.history.back();
+    document.getElementById('__ch_reload').onclick = () => { beginTransit(window.location.href); window.location.reload(); };
   }
 
-  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', mountHud);
-  else mountHud();
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', mountHud);
+  } else {
+    mountHud();
+  }
 })();
 "##;
