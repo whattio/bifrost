@@ -12,6 +12,7 @@
 mod cache;
 mod contacts;
 mod dpp;
+mod ghost_map_ui;
 mod ghost_tools;
 mod lan_scout;
 mod pairing;
@@ -719,6 +720,10 @@ fn spawn_mesh_handler(
             }
             if path == "/usb-vault" || path == "/usb-vault/" {
                 responder.respond(html_response(StatusCode::OK, usb_vault_ui::USB_VAULT_HTML.to_string()));
+                return;
+            }
+            if path == "/ghost-map" || path == "/ghost-map/" {
+                responder.respond(html_response(StatusCode::OK, ghost_map_ui::GHOST_MAP_HTML.to_string()));
                 return;
             }
             if path == "/api/peers" || path.starts_with("/api/peers?") {
