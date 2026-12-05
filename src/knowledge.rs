@@ -622,9 +622,9 @@ void publishReading(float tempC, float vibRms) {
    - Color-coded physical separation (Primary Field Operator Key vs. Root / Backup Recovery Key).
    - Auto-detected by BIFROST (`vault.ironpass`), unlocked strictly inside `Zeroizing` RAM to issue a short-lived `HumanSessionCert` and immediately drop the root Ed25519 seed from memory.
    - Stores AES-256-GCM encrypted `*.ipf1` files and doubles as an air-gapped courier for signed **BIFROST Seeds**.
-2. **EU Open-Hardware Encryption Key (FIDO2 / OpenPGP HSM, e.g. Nitrokey-class):**
-   - Non-extractable hardware silicon (private key never leaves the chip).
-   - Used for **LUKS2 full-disk boot unlock** on Ubuntu Ghost Laptops and root-signing official **BIFROST Seeds** distributed across `ALPHA`, `BRAVO`, and `CHARLIE`.
+2. **Nitrokey 3C NFC (Nitrokey GmbH, Germany — USB-C + NFC):**
+   - Open-source hardware & firmware (FIDO2, OpenPGP Smart Card, non-extractable silicon — private key never leaves the chip).
+   - Used for **LUKS2 full-disk boot unlock** on Ubuntu Ghost Laptops, NFC tap on mobile, and root-signing official **BIFROST Seeds** distributed across `ALPHA`, `BRAVO`, and `CHARLIE`.
 3. **IronPass NFC Cards (`NXP NTAG 424 DNA`):**
    - Dynamic one-time AES-128 CMAC SUN tokens with monotonic anti-replay counters verified offline in `<5 ms`.
 
@@ -645,7 +645,7 @@ void publishReading(float tempC, float vibRms) {
 4. **2× Heltec V4 LoRa + Antennas (~1–2W):** Off-grid Sub-GHz radio + spare/repeater.
 5. **Android 4G/5G Phone (~3–5W):** Optional broadband uplink (ready for future direct-to-cell Starlink phones) + Bluetooth companion bridge for smart glasses.
 6. **LiFePO4 Portable Power Station (500–1000 Wh) + XT60 Port:** 14–32+ hours off-grid runtime.
-7. **Blue & Yellow IronPass USB Keys (`IPK1`/`IPF1`) + EU Open-Hardware HSM Key.**
+7. **Blue & Yellow IronPass USB Keys (`IPK1`/`IPF1`) + Nitrokey 3C NFC (USB-C + NFC open-source hardware key).**
 
 ## Multi-Brain NATO Fleet & Signed BIFROST Seeds
 - Every suitcase or site gets a NATO callsign (`ALPHA`, `BRAVO`, `CHARLIE`, `DELTA`) in `~/.config/bifrost/brains.json`.

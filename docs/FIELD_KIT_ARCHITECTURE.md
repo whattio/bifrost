@@ -110,9 +110,9 @@ A USB-C hub serves one host computer—so make the **Ventuno Q** the center of t
    - Color-coded separation between **Primary Operator Key** and **Root / Recovery Backup Key**.
    - Unlocks `vault.ironpass` strictly inside `Zeroizing` RAM (`src/usb_vault.rs`), signs a short-lived `HumanSessionCert`, drops the root Ed25519 seed immediately, and encrypts/decrypts `*.ipf1` drive files in RAM.
    - Doubles as a physical air-gapped courier for signed **BIFROST Seeds** and `BROKK` knowledge packs.
-2. **EU Open-Hardware Encryption Key (FIDO2 / OpenPGP HSM, Nitrokey-class):**
-   - Non-extractable hardware silicon (private key never leaves the chip).
-   - Unlocks **LUKS2 disk boot** on the Ubuntu Ghost Laptop and cryptographically root-signs official **BIFROST Seeds** for `ALPHA`, `BRAVO`, and `CHARLIE`.
+2. **Nitrokey 3C NFC (Nitrokey GmbH, Germany — USB-C + NFC Open-Source Hardware Key):**
+   - Open-source hardware & firmware (FIDO2, OpenPGP Smart Card, PIV, TOTP) with non-extractable silicon (private key never leaves the chip).
+   - Unlocks **LUKS2 disk boot** on the Ubuntu Ghost Laptop, works over both USB-C and NFC tap (phone/tablet), and cryptographically root-signs official **BIFROST Seeds** for `ALPHA`, `BRAVO`, and `CHARLIE`.
 3. **IronPass NFC Cards (`NXP NTAG 424 DNA`):**
    - Dynamic one-time AES-128 CMAC proofs verified offline in `<5 ms`.
 
