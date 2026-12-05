@@ -82,3 +82,65 @@ flowchart LR
 1. **Home Brain Detection:** Prefer the lowest-latency local Ventuno Q (`<10 ms`) automatically; fall back seamlessly to peer Ventuno Qs or HQ MIMIR GPUs if the home brain is busy or offline.
 2. **Link-Speed Awareness:** Badge remote kits on the Right Rail as `🛰️ Broadband` vs `📡 LoRa Only`, automatically enabling LoRa-safe compact actions (Huginn short messages, GPS, AI-compressed Ghost-MCP briefs) on low-bandwidth links.
 3. **Signed Seed Sync (`bifrost-seed`):** Implement Ed25519-signed manifest exchange so skills, bot learnings, and IronPass ledger tips automatically stay identical across `ALPHA`, `BRAVO`, `CHARLIE`, and factory enclaves.
+
+
+---
+
+## 7. Recommended Ghost Laptop & No-Router Suitcase Wiring
+
+### Why a $250 Refurbished Dell or Retired Intel MacBook on Ubuntu Linux
+Because all heavy AI inference runs on the suitcase **Arduino Ventuno Q (40 TOPS NPU)**, the Ghost Laptop does not need an expensive GPU:
+- **Zero OS Telemetry:** Ubuntu Linux eliminates forced Windows/Apple cloud accounts and background telemetry on air-gapped networks.
+- **Lower Battery Draw (~8–14W):** Adds 3–6 extra hours of off-grid runtime from a 500–1000 Wh LiFePO4 battery station.
+- **Native Security & Hardware Tooling:** Built-in **LUKS2 full-disk encryption**, native `nftables` 0-port firewalling, direct `/dev/ttyUSB0` flashing for Heltec V4 LoRa RNodes, and native BIFROST `.deb` packaging.
+- **Circular Economy Alignment:** Extending the life of corporate Dell Latitudes and retired aluminum Intel MacBooks keeps quality silicon out of e-waste.
+
+### Single USB-C PD Hub Wiring (No Separate Router Required)
+A USB-C hub serves one host computer—so make the **Ventuno Q** the center of the suitcase:
+1. Plug one powered **USB-C PD Hub (65–100W)** directly into the **Ventuno Q**.
+2. Plug **Heltec V4 LoRa #1** (`/dev/ttyUSB0`) and the **Android 4G/5G Phone** (USB Tethering `usb0`) into that hub.
+3. Connect the **Ubuntu Ghost Laptop** to the Ventuno Q via either a **short Ethernet cable** (wired air-gap) or the Ventuno Q's built-in **Wi-Fi 6 hotspot** (`CITADEL-ALPHA`).
+4. Only add a pocket 5V USB-C travel router (e.g., GL.iNet Beryl AX, ~5W) for multi-operator headquarters demos or Starlink Dishy Ethernet failover.
+
+---
+
+## 8. Physical Hardware Security Keys (3-Tier Custody)
+
+1. **Blue & Yellow IronPass USB Keys (`IPK1` / `IPF1` — Live in BIFROST):**
+   - Color-coded separation between **Primary Operator Key** and **Root / Recovery Backup Key**.
+   - Unlocks `vault.ironpass` strictly inside `Zeroizing` RAM (`src/usb_vault.rs`), signs a short-lived `HumanSessionCert`, drops the root Ed25519 seed immediately, and encrypts/decrypts `*.ipf1` drive files in RAM.
+   - Doubles as a physical air-gapped courier for signed **BIFROST Seeds** and `BROKK` knowledge packs.
+2. **EU Open-Hardware Encryption Key (FIDO2 / OpenPGP HSM, Nitrokey-class):**
+   - Non-extractable hardware silicon (private key never leaves the chip).
+   - Unlocks **LUKS2 disk boot** on the Ubuntu Ghost Laptop and cryptographically root-signs official **BIFROST Seeds** for `ALPHA`, `BRAVO`, and `CHARLIE`.
+3. **IronPass NFC Cards (`NXP NTAG 424 DNA`):**
+   - Dynamic one-time AES-128 CMAC proofs verified offline in `<5 ms`.
+
+---
+
+## 9. Local Sovereign Bot Knowledge Vault (`v0.3.10-preview`)
+
+Small local 4B/8B NPU models should never guess pinouts or chipsets. BIFROST includes a pure-Rust, 100% offline **Local Bot Knowledge Vault** (`src/knowledge.rs`):
+- **Folder Structure:** `~/.config/bifrost/knowledge/{brokk,s3c,andvari,shared}/`
+- **Auto-Seeded Manuals:** Ships with verified starter manuals for **Arduino Ventuno Q**, **Heltec V4 LoRa RNode**, **ESP32-P4/S3 firmware & framebuffer cache rules**, **IronPass hardware keys**, and the **Off-Grid Ghost Case handbook**.
+- **Grounded Retrieval (<5 ms):** Before calling `DELTA` / `ALPHA`, BIFROST retrieves the top matching manual sections & code blocks for the active bot, injects them into the system prompt, and displays **`📚 Vault: <filename>`** provenance chips under the bot's reply.
+- **Zero-Friction Updates:** Drop any `.md`, `.txt`, `.ino`, `.c`, `.h`, `.rs`, `.py`, `.json`, or `.toml` file into the folder (or add it via **Deep View → Bot Knowledge Vault**) and sync across suitcases via signed **BIFROST Seeds**.
+
+---
+
+## 10. Spatial HUD & Smart Glasses Bridge (Offline & Online)
+
+Smart glasses should not stream your eyes and voice to Big Tech clouds. The suitcase **Ventuno Q (40 TOPS NPU)** acts as the private spatial brain behind the lenses:
+
+```text
+[Apple Vision Pro (Wi-Fi 6)]  OR  [Google Android XR / Meta Display Glasses -> Companion Android Phone]
+              │  Encrypted Zero-IP Reticulum (bifrost://) — Zero Cloud
+              ▼
+[Arduino Ventuno Q · 40 TOPS NPU (Suitcase Home Brain)]
+   ├── Local Vision AI & Voice (@S3-C, BROKK, ANDVARI)
+   ├── Spaces Gladsheim 3D Twins & Offline Digital Product Passports
+   └── Heltec V4 LoRa Radio -> 120-byte Spatial Pins to BRAVO / CHARLIE
+```
+
+- **Apple Vision Pro (Live Today):** Connects directly to the Ventuno Q's local Wi-Fi 6 hotspot for `<5 ms` offline **Spaces Gladsheim 3D** & BIFROST access.
+- **Google Android XR & Meta Display Glasses (Next Wave):** Pair via Bluetooth to the Android phone already inside the suitcase/pocket, forwarding voice queries, POV camera captures, and compact HUD cards over local Reticulum to the Ventuno Q NPU—and automatically expanding to `DELTA` / Asgaard over the **Port-443 Travel Bridge** whenever 5G or Starlink is available.

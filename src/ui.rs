@@ -1585,6 +1585,36 @@ pub const HOME_HTML: &str = r##"<!DOCTYPE html>
           <div id="brains-fleet-list" style="display:flex;flex-direction:column;gap:6px;font-size:11.5px;color:var(--muted);">Scanning for Ventuno Q / MIMIR brains...</div>
         </div>
 
+        <div class="peer-card" id="knowledge-vault-card" style="border-color:rgba(16,185,129,0.42);">
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;">
+            <div class="mono" style="font-size:11px;font-weight:800;color:#6ee7b7;">📚 BOT KNOWLEDGE VAULT (BROKK · @S3-C · ANDVARI)</div>
+            <button type="button" class="btn-sm holo mono" onclick="reloadKnowledgeVault()">↻ RELOAD</button>
+          </div>
+          <div style="font-size:11.5px;color:var(--muted);line-height:1.45;">
+            Drop Ventuno Q manuals, pinouts, or code examples into <code id="kv-root-path">~/.config/bifrost/knowledge/</code> (or add one below). Bots read these offline in &lt;5 ms and cite exact sources.
+          </div>
+          <div id="knowledge-vault-list" style="display:flex;flex-direction:column;gap:5px;font-size:11.5px;color:var(--muted);">Loading local knowledge vault...</div>
+          <details id="add-knowledge-details" style="margin-top:4px;">
+            <summary class="mono" style="font-size:11px;font-weight:700;color:#6ee7b7;cursor:pointer;">＋ Add Manual or Code Example</summary>
+            <form onsubmit="event.preventDefault(); saveKnowledgeDoc();" style="display:flex;flex-direction:column;gap:7px;margin-top:8px;">
+              <div style="display:grid;grid-template-columns:130px 1fr;gap:6px;">
+                <select id="kv-scope" class="mono" style="background:#020805;color:#e0f2fe;border:1px solid var(--border);border-radius:8px;padding:7px 9px;font-size:11px;outline:none;color-scheme:dark;">
+                  <option value="brokk">BROKK (Hardware)</option>
+                  <option value="s3c">@S3-C (Security)</option>
+                  <option value="andvari">ANDVARI (DPP)</option>
+                  <option value="shared">SHARED (All Bots)</option>
+                </select>
+                <input id="kv-filename" placeholder="Filename (e.g. ventuno_gpio_notes.md)" style="background:rgba(2,8,5,0.92);border:1px solid var(--border);color:#fff;border-radius:8px;padding:7px 9px;font-size:11.5px;outline:none;" />
+              </div>
+              <textarea id="kv-content" rows="4" placeholder="Paste datasheet notes, pinout table, or working C++/Python/Rust code snippet..." style="background:rgba(2,8,5,0.92);border:1px solid var(--border);color:#fff;border-radius:8px;padding:8px 9px;font-size:11.5px;font-family:var(--mono);outline:none;resize:vertical;"></textarea>
+              <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;">
+                <span id="kv-save-status" class="mono" style="font-size:10.5px;color:var(--muted);"></span>
+                <button type="submit" class="btn-sm mono" style="border-color:rgba(16,185,129,0.55);color:#6ee7b7;">💾 SAVE TO VAULT</button>
+              </div>
+            </form>
+          </details>
+        </div>
+
         <div class="peer-card" id="travel-bridge-card" style="border-color:rgba(132,204,22,0.42);">
           <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;">
             <div class="mono" style="font-size:11px;font-weight:800;color:var(--lime);">✈️ TRAVEL BRIDGE (PORT 443 · PLANES &amp; HOTELS)</div>
@@ -2702,12 +2732,16 @@ function appendMessage(role, content, meta = null) {
     const delChip = delNames
       ? `<span style="color:#7dd3fc;border-color:rgba(56,189,248,0.42);background:rgba(56,189,248,0.10);">⚡ Ghost-MCP Team: ${escHtml(delNames)}</span>`
       : '';
+    const kbSources = Array.isArray(meta.knowledge_sources) && meta.knowledge_sources.length
+      ? `<span style="color:#bef264;border-color:rgba(132,204,22,0.45);background:rgba(132,204,22,0.10);">📚 Vault: ${escHtml(meta.knowledge_sources.join(' · '))}</span>`
+      : '';
     const brainLabel = meta.brain_callsign ? `${meta.brain_callsign} · ` : '';
     const failChip = meta.failover ? `<span style="color:#fcd34d;border-color:rgba(245,158,11,0.4);">↻ Failover</span>` : '';
     prov.innerHTML = `
       <span class="hi">⚡ ${escHtml(brainLabel)}${escHtml(meta.model || llmModel)}</span>
       ${failChip}
       ${delChip}
+      ${kbSources}
       ${tps}
       ${sec}
       <span>${meta.wire_bytes || 0} B encrypted · ${meta.chunks_cht2 || 0} CHT2</span>
@@ -3469,6 +3503,80 @@ async function preferBrain(hash, idx) {
       if (orb) openNodeFlyout(idx, orb, true);
     }
   } catch (e) { console.warn('preferBrain error', e); }
+}
+
+function renderKnowledgeVault(cat) {
+  const el = document.getElementById('knowledge-vault-list');
+  const rootEl = document.getElementById('kv-root-path');
+  if (!el) return;
+  if (cat && cat.root_dir && rootEl) rootEl.textContent = cat.root_dir;
+  const files = (cat && Array.isArray(cat.files)) ? cat.files : [];
+  if (!files.length) {
+    el.innerHTML = '<div class="mono" style="font-size:11px;color:var(--muted);">No local knowledge files loaded yet.</div>';
+    return;
+  }
+  el.innerHTML = files.map(f => {
+    const scopeColor = f.scope === 'brokk' ? '#7dd3fc' : f.scope === 's3c' ? '#bef264' : f.scope === 'andvari' ? '#fcd34d' : '#cbd5e1';
+    return `
+      <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;padding:6px 9px;border-radius:8px;background:rgba(2,8,5,0.88);border:1px solid rgba(16,185,129,0.22);">
+        <div style="min-width:0;flex:1;">
+          <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
+            <span class="mono" style="font-size:9.5px;font-weight:800;color:${scopeColor};text-transform:uppercase;">${escHtml(f.scope)}</span>
+            <strong class="mono" style="font-size:11px;color:#fff;word-break:break-all;">${escHtml(f.name)}</strong>
+            <span class="mono" style="font-size:9.5px;color:#8ea99a;">${f.chunks} chunks</span>
+          </div>
+          <div style="font-size:10.5px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin-top:2px;">${escHtml(f.preview || '')}</div>
+        </div>
+        <button type="button" class="btn-sm mono" style="padding:2px 6px;font-size:10px;border-color:rgba(239,68,68,0.35);color:#fca5a5;" onclick="deleteKnowledgeDoc('${escHtml(f.scope)}', '${escHtml(f.name)}')" title="Remove file">✕</button>
+      </div>
+    `;
+  }).join('');
+}
+
+async function reloadKnowledgeVault() {
+  try {
+    const r = await fetch(`/api/knowledge/list?_t=${Date.now()}`);
+    const d = await r.json();
+    if (d.ok) renderKnowledgeVault(d.knowledge);
+  } catch (e) { console.warn('reloadKnowledgeVault error', e); }
+}
+
+async function saveKnowledgeDoc() {
+  const scope = document.getElementById('kv-scope')?.value || 'brokk';
+  const filename = (document.getElementById('kv-filename')?.value || '').trim();
+  const content = (document.getElementById('kv-content')?.value || '').trim();
+  const st = document.getElementById('kv-save-status');
+  if (!filename || !content) {
+    if (st) st.textContent = 'Enter a filename and content.';
+    return;
+  }
+  try {
+    const r = await fetch('/api/knowledge/save', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ scope, filename, content }),
+    });
+    const d = await r.json();
+    if (d.ok) {
+      if (st) { st.style.color = '#6ee7b7'; st.textContent = `✓ Saved ${d.file.rel_path}`; }
+      document.getElementById('kv-filename').value = '';
+      document.getElementById('kv-content').value = '';
+      renderKnowledgeVault(d.knowledge);
+    } else if (st) {
+      st.style.color = '#fca5a5';
+      st.textContent = d.error || 'Could not save file.';
+    }
+  } catch (e) {
+    if (st) { st.style.color = '#fca5a5'; st.textContent = 'Save failed.'; }
+  }
+}
+
+async function deleteKnowledgeDoc(scope, filename) {
+  try {
+    const r = await fetch(`/api/knowledge/delete?scope=${encodeURIComponent(scope)}&filename=${encodeURIComponent(filename)}&_t=${Date.now()}`);
+    const d = await r.json();
+    if (d.ok) renderKnowledgeVault(d.knowledge);
+  } catch (e) { console.warn('deleteKnowledgeDoc error', e); }
 }
 
 function renderBrainsFleet(brains) {
@@ -4531,6 +4639,7 @@ async function refreshPeers() {
     latestBookmarks = d.bookmarks || [];
     renderBridgesList(latestBridges);
     renderBrainsFleet(latestBrains);
+    if (d.knowledge) renderKnowledgeVault(d.knowledge);
     const offBtn = document.getElementById('offline-mode-btn');
     const offDesc = document.getElementById('offline-mode-desc');
     if (offBtn) {

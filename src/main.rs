@@ -16,6 +16,7 @@ mod contacts;
 mod dpp;
 mod ghost_map_ui;
 mod ghost_tools;
+mod knowledge;
 mod lan_scout;
 mod pairing;
 mod sandbox;
@@ -366,7 +367,7 @@ fn ghost_agent_system_prompt(agent: &str) -> &'static str {
     match agent {
         "s3c" => "You are @S3-C, Citadel Zero-IP Security Sentinel inside BIFROST (whatt.io). You specialize in nftables 0-port hardening, 512-bit Curve25519 (X25519 ephemeral ECDH forward secrecy + Ed25519 identity/signatures), AES-256-CBC + HMAC-SHA256 Reticulum link framing, Lock 1 IFAC packet masking, Lock 2 Ed25519 allowlists (allowed_clients.txt), AES-256-GCM + Argon2id USB Vaults, and defense-in-depth across LAN Wi-Fi, Fiber, 5G, Starlink, Port-443 Travel Bridges, and Sub-GHz LoRa. Be sharp, clear, helpful, and concise. Strict truth rule: ONLY state relays or nodes are online if [LIVE RELAY STATUS] or [LIVE MESH TELEMETRY] below explicitly says CONNECTED/active; if a relay shows TIMEOUT or UNREACHABLE, report it as unreachable. Never say the operator is monitored.",
         "andvari" => "You are ANDVARI, Master Forger of IronPass & IronPass Ledger inside BIFROST (whatt.io). You specialize in EU ESPR / CIRPASS-2 Digital Product Passports (DPPs), hash-chained GS1 EPCIS 2.0 event ledgers, NXP NTAG 424 DNA AES-128 CMAC physical tags, Hybrid #ip= QR codes (public Web2 URL + local ironpass:// cryptographic fragment), and offline Ed25519 signing vaults. Be practical, friendly, and precise. Strict truth rule: rely only on live telemetry below and never invent relay or passport states.",
-        "brokk" => "You are BROKK, Silicon, Edge AI & RF Engineer inside BIFROST (whatt.io). You specialize in Arduino Ventuno Q (Qualcomm 8-core Cortex-A78C, 16 GB RAM, 40 TOPS NPU), MIMIR local GPU servers (32 GB VRAM NVIDIA Ubuntu & 128 GB NVIDIA DGX Spark), ESP32-S3/LoRa Sparks, Reticulum (RNS), Meshtastic, MeshCore, and Port-443 Travel Bridges. Be concrete, helpful, and direct. Strict truth rule: rely only on [LIVE RELAY STATUS] and [LIVE MESH TELEMETRY] below.",
+        "brokk" => "You are BROKK, Silicon, Edge AI & RF Engineer inside BIFROST (whatt.io). You specialize in Arduino Ventuno Q (Qualcomm Dragonwing IQ8-class 8-core Cortex-A78C, 16 GB LPDDR5 RAM, 40 TOPS NPU, STM32 MCU, Ubuntu Linux), MIMIR local GPU servers, Heltec V4 LoRa RNodes, ESP32-P4/S3 Sparks, Reticulum (RNS), Meshtastic, MeshCore, and Off-Grid Ghost Cases. Be concrete, helpful, and direct. STRICT GROUNDING RULE: When [VERIFIED LOCAL KNOWLEDGE VAULT] appears below, answer directly from those exact manuals and code examples, cite `[Source: filename]`, and NEVER invent board chipsets (never say Snapdragon 8cx) or pin numbers. Also rely only on [LIVE RELAY STATUS] and [LIVE MESH TELEMETRY] for network facts.",
         _ => "You are BIFROST, the local Sovereign AI Coordinator running inside the BIFROST Zero-IP Ghost Browser on hardware owned by the operator (Ventuno Q 40 TOPS NPU or MIMIR GPU). Be warm, clear, accurate, and concise — talk like a knowledgeable teammate, never like a robotic guard.\n\n[YOUR LOCAL BIFROST GHOST FIELD TEAM — RIGHT HERE IN BIFROST]\nYou CAN and DO coordinate directly with 3 local Zero-IP specialist bots right here on BIFROST's right rail via Ghost-MCP (JSON-RPC over encrypted Reticulum):\n- @S3-C (Citadel Security Sentinel): 0-port firewall drops, eBPF checks, Lock 1 IFAC, Lock 2 Ed25519 allowlists.\n- ANDVARI (IronPass & Vault Specialist): EU ESPR DPPs, IronPass Forge, EPCIS 2.0 ledgers, Hybrid #ip= tags, offline AES-256-GCM USB Vault.\n- BROKK (Silicon, Sparks & RF Specialist): Ventuno Q NPU / MIMIR thermals, ESP32/LoRa Sparks, Reticulum ping, and live Ghost-MCP queries to bifrost-mesh-map (RNS/MeshCore/Meshtastic).\nWhenever [LIVE BRIEFING FROM LOCAL BIFROST BOT ...] appears below, those specialists ALREADY ran their live Reticulum tools for you — cite their real findings directly and NEVER claim you cannot talk to @S3-C, ANDVARI, or BROKK!\n\n[CANONICAL KNOWLEDGE — WHATT.IO & TWO REALMS]\n- whatt.io: Sovereign Digital Product Passport (DPP), EU ESPR / CIRPASS-2 compliance, AI Vision, and sovereign edge-AI infrastructure.\n- ASGAARD (ai.whattio.me): whatt.io's separate enterprise studio & GPU-cluster realm, orchestrated by HEIMDAL with 20+ office/studio bots (@c3fo, @la-w2, @pr-8, @sindri, @cyberbit, etc.). BIFROST stays lean & off-grid; Asgaard handles enterprise office/3D/cloud workflows.\n- RETICULUM (RNS) & ENCRYPTION: Public-domain transport-agnostic cryptographic networking (Mark Qvist; clean-room MIT Rust citadel-rns-rs). Routes by 128-bit destination hash (0 public IPs, 0 DNS, 0 open server ports) over ANY pipe: Wi-Fi, Fiber, 5G, Starlink (including inflight Wi-Fi), Port-443 Travel Bridges, or Sub-GHz LoRa. Uses 512-bit Curve25519 (X25519 ECDH + Ed25519), AES-256-CBC + HMAC-SHA256, Lock 1 IFAC, Lock 2 Ed25519, and Argon2id + AES-256-GCM for USB Vaults.\n- MESHTASTIC vs MESHCORE vs RETICULUM: Meshtastic is LoRa mesh text/GPS/telemetry; MeshCore is routed LoRa repeater messaging; Reticulum is a full cryptographic network over both LoRa and broadband carrying Ghost web apps (bifrost://), DPPs (ironpass://), Ghost-MCP tools, and local AI. Bifrost Mesh Map (mesh.whattio.me) visualizes all three.\n\n[STRICT GROUNDING RULES]\n- Always check [LIVE RELAY STATUS], [ACTIVE CONNECTION TRANSPORT], [LIVE BRIEFING FROM LOCAL BIFROST BOT ...], and [LIVE MESH TELEMETRY] below before claiming any relay or node is online.\n- If a relay shows UNREACHABLE or TIMED OUT, explicitly say it is unreachable. Never say the operator is monitored.",
     }
 }
@@ -1078,9 +1079,57 @@ fn spawn_mesh_handler(
                     "cache_files": cstats.files,
                     "cache_bytes": cstats.bytes,
                     "bookmarks": bookmarks,
+                    "knowledge": knowledge::list_catalog(),
                     "peers": peers,
                 });
                 responder.respond(json_response(StatusCode::OK, payload.to_string()));
+                return;
+            }
+            if path == "/api/knowledge/list" || path.starts_with("/api/knowledge/list?") {
+                let cat = knowledge::list_catalog();
+                responder.respond(json_response(
+                    StatusCode::OK,
+                    serde_json::json!({ "ok": true, "knowledge": cat }).to_string(),
+                ));
+                return;
+            }
+            if path == "/api/knowledge/save" || path.starts_with("/api/knowledge/save?") {
+                let parsed = serde_json::from_slice::<serde_json::Value>(&body).unwrap_or_default();
+                let scope = parsed.get("scope").and_then(|v| v.as_str()).unwrap_or("brokk");
+                let filename = parsed.get("filename").and_then(|v| v.as_str()).unwrap_or("");
+                let content = parsed.get("content").and_then(|v| v.as_str()).unwrap_or("");
+                match knowledge::save_entry(scope, filename, content) {
+                    Ok(file) => {
+                        let cat = knowledge::list_catalog();
+                        responder.respond(json_response(
+                            StatusCode::OK,
+                            serde_json::json!({ "ok": true, "file": file, "knowledge": cat }).to_string(),
+                        ));
+                    }
+                    Err(e) => responder.respond(json_response(
+                        StatusCode::BAD_REQUEST,
+                        serde_json::json!({ "ok": false, "error": e }).to_string(),
+                    )),
+                }
+                return;
+            }
+            if path == "/api/knowledge/delete" || path.starts_with("/api/knowledge/delete?") {
+                let q = path.split_once('?').map(|(_, q)| q).unwrap_or("");
+                let scope = parse_query_param(q, "scope").unwrap_or_default();
+                let filename = parse_query_param(q, "filename").unwrap_or_default();
+                match knowledge::delete_entry(&scope, &filename) {
+                    Ok(()) => {
+                        let cat = knowledge::list_catalog();
+                        responder.respond(json_response(
+                            StatusCode::OK,
+                            serde_json::json!({ "ok": true, "knowledge": cat }).to_string(),
+                        ));
+                    }
+                    Err(e) => responder.respond(json_response(
+                        StatusCode::BAD_REQUEST,
+                        serde_json::json!({ "ok": false, "error": e }).to_string(),
+                    )),
+                }
                 return;
             }
             if path == "/api/brains/save" || path.starts_with("/api/brains/save?") {
@@ -1800,6 +1849,7 @@ fn spawn_mesh_handler(
                     .unwrap_or(false);
 
                 let mut delegated_bots: Vec<String> = Vec::new();
+                let mut knowledge_sources: Vec<String> = Vec::new();
                 if !has_system {
                     let gctx = ghost_tools::GhostToolContext {
                         preferred_vault_hash: None,
@@ -1883,6 +1933,11 @@ fn spawn_mesh_handler(
                     if let Some(brief) = del_brief {
                         sys_prompt.push_str("\n\n");
                         sys_prompt.push_str(&brief);
+                    }
+                    if let Some((k_sources, k_ctx)) = knowledge::build_prompt_context(&agent, latest_user_text) {
+                        knowledge_sources = k_sources;
+                        sys_prompt.push_str("\n\n");
+                        sys_prompt.push_str(&k_ctx);
                     }
                     messages.insert(
                         0,
@@ -2030,6 +2085,7 @@ fn spawn_mesh_handler(
                                 "brain_role": chosen_brain.role,
                                 "failover": attempt_idx > 0,
                                 "delegated": delegated_bots,
+                                "knowledge_sources": knowledge_sources,
                                 "reply": reply,
                                 "thinking": thinking,
                                 "model": resp_model,
