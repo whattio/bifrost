@@ -2384,6 +2384,41 @@ fn normalize_initial_url(raw: &str) -> String {
     }
 }
 
+#[cfg(target_os = "macos")]
+fn init_macos_menu() -> Option<muda::Menu> {
+    use muda::{Menu, PredefinedMenuItem, Submenu};
+    let menu = Menu::new();
+    let app_menu = Submenu::new("BIFROST", true);
+    let _ = app_menu.append_items(&[
+        &PredefinedMenuItem::about(None, None),
+        &PredefinedMenuItem::separator(),
+        &PredefinedMenuItem::hide(None),
+        &PredefinedMenuItem::hide_others(None),
+        &PredefinedMenuItem::show_all(None),
+        &PredefinedMenuItem::separator(),
+        &PredefinedMenuItem::quit(None),
+    ]);
+    let edit_menu = Submenu::new("Edit", true);
+    let _ = edit_menu.append_items(&[
+        &PredefinedMenuItem::undo(None),
+        &PredefinedMenuItem::redo(None),
+        &PredefinedMenuItem::separator(),
+        &PredefinedMenuItem::cut(None),
+        &PredefinedMenuItem::copy(None),
+        &PredefinedMenuItem::paste(None),
+        &PredefinedMenuItem::select_all(None),
+    ]);
+    let window_menu = Submenu::new("Window", true);
+    let _ = window_menu.append_items(&[
+        &PredefinedMenuItem::minimize(None),
+        &PredefinedMenuItem::maximize(None),
+        &PredefinedMenuItem::close_window(None),
+    ]);
+    let _ = menu.append_items(&[&app_menu, &edit_menu, &window_menu]);
+    menu.init_for_nsapp();
+    Some(menu)
+}
+
 fn main() -> Result<()> {
     tracing_subscriber::fmt::init();
     let args = Args::parse();
@@ -2439,6 +2474,8 @@ fn main() -> Result<()> {
     );
 
     let event_loop = EventLoop::new();
+    #[cfg(target_os = "macos")]
+    let _macos_menu = init_macos_menu();
     let window_icon = Icon::from_rgba(ICON_BIFROST_RGBA64.to_vec(), 64, 64).ok();
     let window_title = format!(
         "BIFROST {} ({}) — Zero-IP Ghost Browser · Powered by Reticulum",
