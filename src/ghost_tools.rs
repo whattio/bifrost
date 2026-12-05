@@ -108,6 +108,69 @@ fn find_forge_peer(peers: &[PeerSummary], preferred: Option<&str>) -> Option<Str
     preferred.map(|s| s.to_string())
 }
 
+fn find_mesh_map_peer(peers: &[PeerSummary]) -> Option<String> {
+    peers
+        .iter()
+        .find(|p| {
+            let a = p.alias.to_ascii_lowercase();
+            a.contains("mesh-map") || a.contains("mesh_map") || a.contains("bifrost-map")
+        })
+        .map(|p| p.hash.clone())
+}
+
+/// Real Ghost-MCP client: sends a JSON-RPC 2.0 `tools/call` strictly over encrypted Reticulum
+/// (0 HTTP sockets, 0 DNS, 0 cloud calls) to any Ghost App exposing `/api/mcp`.
+pub async fn call_ghost_mcp(
+    client: &Arc<CitadelRnsClient>,
+    dest_hash: &str,
+    tool_name: &str,
+    arguments: Value,
+    timeout: Duration,
+) -> Result<(Value, usize, u64), String> {
+    let t0 = Instant::now();
+    let payload = json!({
+        "jsonrpc": "2.0",
+        "id": 1,
+        "method": "tools/call",
+        "params": {
+            "name": tool_name,
+            "arguments": arguments,
+        }
+    });
+    let mut hdrs = HashMap::new();
+    hdrs.insert("content-type".into(), "application/json".into());
+    hdrs.insert("accept".into(), "application/json".into());
+
+    let resp = client
+        .request(
+            dest_hash,
+            "POST",
+            "/api/mcp",
+            hdrs,
+            payload.to_string().into_bytes(),
+            timeout,
+        )
+        .await
+        .map_err(|e| format!("Ghost-MCP Reticulum call failed: {e}"))?;
+
+    if resp.status < 200 || resp.status >= 300 {
+        return Err(format!("Ghost-MCP peer returned HTTP {}", resp.status));
+    }
+    let rpc: Value = serde_json::from_slice(&resp.body)
+        .map_err(|e| format!("Invalid Ghost-MCP JSON-RPC response: {e}"))?;
+    if let Some(err) = rpc.get("error") {
+        return Err(format!(
+            "Ghost-MCP error: {}",
+            err["message"].as_str().unwrap_or("unknown")
+        ));
+    }
+    let text_val = rpc["result"]["content"][0]["text"]
+        .as_str()
+        .unwrap_or("");
+    let parsed = serde_json::from_str::<Value>(text_val).unwrap_or_else(|_| rpc["result"].clone());
+    Ok((parsed, resp.wire_bytes, t0.elapsed().as_millis() as u64))
+}
+
 fn find_ai_peer(peers: &[PeerSummary], preferred: Option<&str>) -> Option<PeerSummary> {
     if let Some(pref) = preferred {
         if let Some(p) = peers.iter().find(|p| p.hash.eq_ignore_ascii_case(pref)) {
@@ -600,6 +663,53 @@ pub async fn run_ghost_tool(
             }
         }
 
+        "mesh_map_mcp" => {
+            let Some(mh) = find_mesh_map_peer(&peers) else {
+                return json!({
+                    "ok": false,
+                    "tool": "mesh_map_mcp",
+                    "agent": "brokk",
+                    "error": "No live bifrost-mesh-map Ghost-MCP node announcing on the Reticulum mesh."
+                });
+            };
+            match call_ghost_mcp(client, &mh, "get_feed_status", json!({}), Duration::from_secs(10)).await {
+                Ok((parsed, wire_bytes, latency_ms)) => {
+                    let counts = &parsed["counts"];
+                    let total = counts["total"].as_u64().or_else(|| parsed["totalNodes"].as_u64()).unwrap_or(0);
+                    let rns = counts["rns"].as_u64().unwrap_or(0);
+                    let mc = counts["meshcore"].as_u64().unwrap_or(0);
+                    let mt = counts["meshtastic"].as_u64().unwrap_or(0);
+                    let raw_pretty = serde_json::to_string_pretty(&parsed).unwrap_or_default();
+                    json!({
+                        "ok": true,
+                        "tool": "mesh_map_mcp",
+                        "agent": "brokk",
+                        "title": "GHOST-MCP · BIFROST RF MESH MAP (ZERO-IP)",
+                        "summary": format!("Queried bifrost-mesh-map `/api/mcp` (`get_feed_status`) over encrypted Reticulum in {latency_ms} ms: {total} total RF nodes (RNS: {rns}, MeshCore: {mc}, Meshtastic: {mt})."),
+                        "latency_ms": latency_ms,
+                        "dest_hash": mh,
+                        "wire_bytes": wire_bytes,
+                        "metrics": [
+                            {"label": "TOTAL RF NODES", "value": total.to_string(), "tone": "lime"},
+                            {"label": "RETICULUM", "value": rns.to_string(), "tone": "cyan"},
+                            {"label": "MESHCORE", "value": mc.to_string(), "tone": "amber"},
+                            {"label": "MESHTASTIC", "value": mt.to_string(), "tone": "cyan"},
+                        ],
+                        "open_uri": format!("bifrost://{mh}/"),
+                        "open_label": "🗺️ OPEN BIFROST MESH MAP →",
+                        "code_output": raw_pretty.chars().take(1000).collect::<String>(),
+                        "analysis_prompt": format!("Summarize this live Ghost-MCP RF mesh map status (Reticulum, MeshCore, Meshtastic) in 2 concise sentences: {}", raw_pretty.chars().take(500).collect::<String>()),
+                    })
+                }
+                Err(e) => json!({
+                    "ok": false,
+                    "tool": "mesh_map_mcp",
+                    "agent": "brokk",
+                    "error": e,
+                }),
+            }
+        }
+
         _ => json!({
             "ok": false,
             "error": format!("Unknown Ghost Tool: {tool}")
@@ -638,6 +748,18 @@ pub async fn build_live_agent_context(
                             st["diskFreeGb"].as_f64().map(|d| format!("{d:.1}")).unwrap_or_else(|| "?".into()),
                         ));
                     }
+                }
+            }
+            if let Some(mh) = find_mesh_map_peer(&peers) {
+                if let Ok((mp, _, ms)) = call_ghost_mcp(client, &mh, "get_feed_status", json!({}), Duration::from_millis(2200)).await {
+                    let counts = &mp["counts"];
+                    let total = counts["total"].as_u64().or_else(|| mp["totalNodes"].as_u64()).unwrap_or(0);
+                    let rns = counts["rns"].as_u64().unwrap_or(0);
+                    let mc = counts["meshcore"].as_u64().unwrap_or(0);
+                    let mt = counts["meshtastic"].as_u64().unwrap_or(0);
+                    lines.push(format!(
+                        "Live Ghost-MCP bifrost-mesh-map ({ms} ms over Reticulum): {total} total RF nodes (Reticulum={rns}, MeshCore={mc}, Meshtastic={mt})."
+                    ));
                 }
             }
             Some(lines.join(" "))
@@ -690,6 +812,18 @@ pub async fn build_live_agent_context(
                     }
                 }
             }
+            if let Some(mh) = find_mesh_map_peer(&peers) {
+                if let Ok((mp, _, ms)) = call_ghost_mcp(client, &mh, "get_feed_status", json!({}), Duration::from_millis(2200)).await {
+                    let counts = &mp["counts"];
+                    let total = counts["total"].as_u64().or_else(|| mp["totalNodes"].as_u64()).unwrap_or(0);
+                    let rns = counts["rns"].as_u64().unwrap_or(0);
+                    let mc = counts["meshcore"].as_u64().unwrap_or(0);
+                    let mt = counts["meshtastic"].as_u64().unwrap_or(0);
+                    lines.push(format!(
+                        "Live Ghost-MCP bifrost-mesh-map ({ms} ms over Reticulum): {total} total RF nodes (Reticulum={rns}, MeshCore={mc}, Meshtastic={mt})."
+                    ));
+                }
+            }
             Some(lines.join(" "))
         }
         _ => {
@@ -706,6 +840,96 @@ pub async fn build_live_agent_context(
                 cache_stats.files,
             ))
         }
+    }
+}
+
+/// Detects when the operator asks BIFROST to consult its local Ghost Field Specialists
+/// (`@S3-C`, `ANDVARI`, `BROKK`) and gathers their real live Reticulum / Ghost-MCP telemetry
+/// in parallel so BIFROST answers with grounded specialist data.
+pub async fn delegate_specialists_for_prompt(
+    active_agent: &str,
+    prompt: &str,
+    client: &Arc<CitadelRnsClient>,
+    ctx: &GhostToolContext,
+) -> (Vec<String>, Option<String>) {
+    if active_agent != "bifrost" && active_agent != "heimdal" {
+        return (Vec::new(), None);
+    }
+    let p = prompt.to_ascii_lowercase();
+    let ask_all = p.contains("all bots")
+        || p.contains("the bots")
+        || p.contains("ghost force")
+        || p.contains("specialists")
+        || p.contains("team status");
+
+    let want_s3c = ask_all
+        || p.contains("s3-c")
+        || p.contains("s3c")
+        || p.contains("firewall")
+        || p.contains("security")
+        || p.contains("ifac")
+        || p.contains("lock 2")
+        || p.contains("breakout");
+    let want_andvari = ask_all
+        || p.contains("andvari")
+        || p.contains("dpp")
+        || p.contains("passport")
+        || p.contains("forge")
+        || p.contains("ironpass")
+        || p.contains("epcis")
+        || p.contains("ledger")
+        || p.contains("usb vault");
+    let want_brokk = ask_all
+        || p.contains("brokk")
+        || p.contains("thermal")
+        || p.contains("silicon")
+        || p.contains("ventuno")
+        || p.contains("npu")
+        || p.contains("spark")
+        || p.contains("esp32")
+        || p.contains("lora")
+        || p.contains("meshtastic")
+        || p.contains("meshcore")
+        || p.contains("mesh map");
+
+    let mut targets: Vec<&'static str> = Vec::new();
+    if want_s3c { targets.push("s3c"); }
+    if want_andvari { targets.push("andvari"); }
+    if want_brokk { targets.push("brokk"); }
+    if targets.is_empty() {
+        return (Vec::new(), None);
+    }
+
+    let mut handles = Vec::with_capacity(targets.len());
+    for t in targets {
+        let c = Arc::clone(client);
+        let g = ctx.clone();
+        handles.push(tokio::spawn(async move {
+            let brief = build_live_agent_context(t, &c, &g).await;
+            (t, brief)
+        }));
+    }
+
+    let mut delegated = Vec::new();
+    let mut blocks = Vec::new();
+    for h in handles {
+        if let Ok((id, brief_opt)) = h.await {
+            delegated.push(id.to_string());
+            let name = match id {
+                "s3c" => "@S3-C (Citadel Security Sentinel)",
+                "andvari" => "ANDVARI (IronPass DPP & Vault Specialist)",
+                "brokk" => "BROKK (Silicon, Sparks & RF/Mesh Map Specialist)",
+                _ => id,
+            };
+            let body = brief_opt.unwrap_or_else(|| "Specialist online locally; no extra live vault telemetry returned.".into());
+            blocks.push(format!("[LIVE BRIEFING FROM LOCAL BIFROST BOT {name}]: {body}"));
+        }
+    }
+
+    if blocks.is_empty() {
+        (Vec::new(), None)
+    } else {
+        (delegated, Some(blocks.join("\n")))
     }
 }
 

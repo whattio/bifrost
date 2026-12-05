@@ -9,6 +9,7 @@
 //! - Local Rust verification of Ed25519-signed EU ESPR DPPs & hash-chained GS1 EPCIS 2.0 Ledgers
 //! - Optional local Sovereign AI Omnibox backed by any OpenAI-compatible NPU/Ollama/llama.cpp peer
 
+mod bridge;
 mod cache;
 mod contacts;
 mod dpp;
@@ -29,7 +30,8 @@ use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 use std::path::PathBuf;
 use std::sync::Arc;
-use std::time::{Duration, Instant};
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
+use tokio::sync::RwLock;
 use tao::event::{Event, WindowEvent};
 use tao::event_loop::{ControlFlow, EventLoop};
 use tao::window::{Icon, WindowBuilder};
@@ -117,16 +119,232 @@ struct Bookmark {
     tone: String,
 }
 
+#[derive(Clone, Debug, Serialize)]
+struct RelayProbeResult {
+    addr: String,
+    scope: String,
+    reachable: bool,
+    latency_ms: Option<u64>,
+    status: String,
+    detail: String,
+    checked_at: u64,
+}
+
+#[derive(Clone, Debug, Default)]
+struct RelayHealthSnapshot {
+    checked: bool,
+    probing: bool,
+    checked_at: u64,
+    results: Vec<RelayProbeResult>,
+}
+
 #[derive(Clone)]
 struct MeshCtx {
     client: Arc<CitadelRnsClient>,
     lan_scout: lan_scout::LanScout,
+    relay_health: Arc<RwLock<RelayHealthSnapshot>>,
+    bridge_mgr: bridge::TravelBridgeManager,
     listen_label: Option<String>,
     allow_label: Vec<String>,
     llm_hash: Option<String>,
     llm_model: String,
-    llm_key: Option<String>,
+    llm_key: Arc<RwLock<Option<String>>>,
     usb_vault: usb_vault::UsbVaultState,
+}
+
+fn unix_now_secs() -> u64 {
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|d| d.as_secs())
+        .unwrap_or(0)
+}
+
+fn classify_relay_scope(addr: &str) -> &'static str {
+    let trimmed = addr.trim();
+    let host = if let Some(rest) = trimmed.strip_prefix('[') {
+        rest.split(']').next().unwrap_or(trimmed)
+    } else {
+        trimmed.rsplit_once(':').map(|(h, _)| h).unwrap_or(trimmed)
+    };
+    let lower = host.to_ascii_lowercase();
+    if lower == "localhost" || lower.ends_with(".local") || lower.ends_with(".lan") {
+        return "lan";
+    }
+    if let Ok(ip) = host.parse::<std::net::IpAddr>() {
+        match ip {
+            std::net::IpAddr::V4(v4) => {
+                if v4.is_private() || v4.is_loopback() || v4.is_link_local() {
+                    return "lan";
+                }
+            }
+            std::net::IpAddr::V6(v6) => {
+                if v6.is_loopback() || (v6.segments()[0] & 0xfe00) == 0xfc00 {
+                    return "lan";
+                }
+            }
+        }
+    }
+    "wan"
+}
+
+async fn probe_single_relay(addr: String) -> RelayProbeResult {
+    let scope = classify_relay_scope(&addr).to_string();
+    let t0 = Instant::now();
+    let now = unix_now_secs();
+    match tokio::time::timeout(
+        Duration::from_millis(2400),
+        tokio::net::TcpStream::connect(&addr),
+    )
+    .await
+    {
+        Ok(Ok(stream)) => {
+            drop(stream);
+            let ms = t0.elapsed().as_millis().max(1) as u64;
+            RelayProbeResult {
+                addr,
+                scope,
+                reachable: true,
+                latency_ms: Some(ms),
+                status: "connected".into(),
+                detail: format!("Relay reachable ({ms} ms)"),
+                checked_at: now,
+            }
+        }
+        Err(_) => {
+            let detail = if scope == "lan" {
+                "Local LAN relay did not respond (you may be away from this Wi-Fi network)".into()
+            } else {
+                "Timed out — current Wi-Fi/firewall may block this port, or the remote relay is offline".into()
+            };
+            RelayProbeResult {
+                addr,
+                scope,
+                reachable: false,
+                latency_ms: None,
+                status: "timeout".into(),
+                detail,
+                checked_at: now,
+            }
+        }
+        Ok(Err(e)) => {
+            use std::io::ErrorKind;
+            let (status, detail) = match e.kind() {
+                ErrorKind::ConnectionRefused => (
+                    "refused",
+                    "Host is reachable, but the relay service is not listening on this port".to_string(),
+                ),
+                ErrorKind::NetworkUnreachable | ErrorKind::HostUnreachable => (
+                    "unreachable",
+                    if scope == "lan" {
+                        "Private LAN address is unreachable from your current network".to_string()
+                    } else {
+                        "No network route to this relay right now".to_string()
+                    },
+                ),
+                _ => ("unreachable", format!("Connection failed: {e}")),
+            };
+            RelayProbeResult {
+                addr,
+                scope,
+                reachable: false,
+                latency_ms: None,
+                status: status.into(),
+                detail,
+                checked_at: now,
+            }
+        }
+    }
+}
+
+async fn run_relay_health_probe(
+    client: &Arc<CitadelRnsClient>,
+    relay_health: &Arc<RwLock<RelayHealthSnapshot>>,
+    reconnect_reachable: bool,
+) -> RelayHealthSnapshot {
+    {
+        let mut guard = relay_health.write().await;
+        guard.probing = true;
+    }
+
+    let mut addrs = client.configured_peers().await;
+    for saved in load_saved_relays() {
+        if !addrs.iter().any(|x| x == &saved) {
+            addrs.push(saved);
+        }
+    }
+
+    let mut handles = Vec::with_capacity(addrs.len());
+    for addr in addrs {
+        handles.push(tokio::spawn(probe_single_relay(addr)));
+    }
+    let mut results = Vec::with_capacity(handles.len());
+    for h in handles {
+        if let Ok(res) = h.await {
+            if reconnect_reachable && res.reachable {
+                client.connect_peer(&res.addr).await;
+            }
+            results.push(res);
+        }
+    }
+
+    let snap = RelayHealthSnapshot {
+        checked: true,
+        probing: false,
+        checked_at: unix_now_secs(),
+        results,
+    };
+    {
+        let mut guard = relay_health.write().await;
+        *guard = snap.clone();
+    }
+    snap
+}
+
+fn compute_situation_json(
+    relays: &[String],
+    snap: &RelayHealthSnapshot,
+    peers: &[citadel_rns_rs::client::PeerSummary],
+    ai_online: bool,
+) -> serde_json::Value {
+    let total_relays = relays.len();
+    let reachable_relays = snap.results.iter().filter(|r| r.reachable).count();
+    let live_nodes = peers.iter().filter(|p| p.active).count();
+    let total_nodes = peers.len();
+    let lan_only_relays = !snap.results.is_empty() && snap.results.iter().all(|r| r.scope == "lan");
+    let wan_timed_out = snap
+        .results
+        .iter()
+        .any(|r| r.scope == "wan" && !r.reachable && r.status == "timeout");
+    let wan_unreachable = snap.results.iter().any(|r| r.scope == "wan" && !r.reachable);
+
+    let code = if total_nodes > 0 && ai_online {
+        "ready"
+    } else if total_nodes > 0 {
+        "mesh_no_ai"
+    } else if total_relays == 0 {
+        "setup_needed"
+    } else if !snap.checked {
+        "checking"
+    } else if reachable_relays == 0 {
+        "relays_unreachable"
+    } else {
+        "relay_listening"
+    };
+
+    serde_json::json!({
+        "code": code,
+        "total_relays": total_relays,
+        "reachable_relays": reachable_relays,
+        "live_nodes": live_nodes,
+        "total_nodes": total_nodes,
+        "ai_online": ai_online,
+        "lan_only_relays": lan_only_relays,
+        "wan_timed_out": wan_timed_out,
+        "wan_unreachable": wan_unreachable,
+        "checked": snap.checked,
+        "probing": snap.probing,
+        "checked_at": snap.checked_at,
+    })
 }
 
 const ICON_BIFROST_PNG: &[u8] = include_bytes!("../assets/bifrost-128.png");
@@ -144,10 +362,10 @@ const LEAFLET_JS: &[u8] = include_bytes!("../assets/leaflet.js");
 
 fn ghost_agent_system_prompt(agent: &str) -> &'static str {
     match agent {
-        "s3c" => "You are @S3-C, Ghost-Cleared Citadel Zero-IP Security Sentinel operating inside BIFROST on local sovereign silicon (0 open ports, 0 cloud calls, 0 DNS). You specialize in nftables hardening, 512-bit Curve25519 (X25519 + Ed25519) Reticulum security, IFAC masking, Lock 2 Ed25519 allowlists, and defense-in-depth across Fiber, Starlink, 5G, and Sub-GHz LoRa. Be sharp, tactical, and concise.",
-        "andvari" => "You are ANDVARI, Ghost-Cleared Master Forger of IronPass & IronPass Ledger operating inside BIFROST on local sovereign silicon (0 cloud calls, 0 DNS). You specialize in EU ESPR / CIRPASS-2 Digital Product Passports, hash-chained GS1 EPCIS 2.0 event ledgers, NXP NTAG 424 DNA AES-128 CMAC hardware identity, Hybrid #ip= tags, and air-gapped Ed25519 signing vaults. Be precise and practical.",
-        "brokk" => "You are BROKK, Ghost-Cleared Silicon, Edge AI & RF Engineer operating inside BIFROST on local sovereign silicon (0 cloud calls, 0 DNS). You specialize in Ventuno Q 40 TOPS NPU appliances, MIMIR local super-LLM Linux GPU servers (32 GB VRAM NVIDIA Ubuntu & 128 GB DGX Spark), clean-room MIT Rust Reticulum networking, and out-of-band Sub-GHz LoRa (868/915 MHz) C2 nodes. Be concrete and direct.",
-        _ => "You are HEIMDAL, Ghost-Cleared Guardian of the Bifrost & Sovereign Orchestrator running locally on hardware owned by the operator inside an encrypted, zero-IP Reticulum Ghost Realm (zero cloud calls, zero DNS, zero telemetry, zero cookies). You guide operators across BIFROST, 0-port Linux enclaves, IronPass DPPs, and the Ghost Special Force (@S3-C, Andvari, Brokk). Be calm, authoritative, accurate, and concise.",
+        "s3c" => "You are @S3-C, Citadel Zero-IP Security Sentinel inside BIFROST (whatt.io). You specialize in nftables 0-port hardening, 512-bit Curve25519 (X25519 ephemeral ECDH forward secrecy + Ed25519 identity/signatures), AES-256-CBC + HMAC-SHA256 Reticulum link framing, Lock 1 IFAC packet masking, Lock 2 Ed25519 allowlists (allowed_clients.txt), AES-256-GCM + Argon2id USB Vaults, and defense-in-depth across LAN Wi-Fi, Fiber, 5G, Starlink, Port-443 Travel Bridges, and Sub-GHz LoRa. Be sharp, clear, helpful, and concise. Strict truth rule: ONLY state relays or nodes are online if [LIVE RELAY STATUS] or [LIVE MESH TELEMETRY] below explicitly says CONNECTED/active; if a relay shows TIMEOUT or UNREACHABLE, report it as unreachable. Never say the operator is monitored.",
+        "andvari" => "You are ANDVARI, Master Forger of IronPass & IronPass Ledger inside BIFROST (whatt.io). You specialize in EU ESPR / CIRPASS-2 Digital Product Passports (DPPs), hash-chained GS1 EPCIS 2.0 event ledgers, NXP NTAG 424 DNA AES-128 CMAC physical tags, Hybrid #ip= QR codes (public Web2 URL + local ironpass:// cryptographic fragment), and offline Ed25519 signing vaults. Be practical, friendly, and precise. Strict truth rule: rely only on live telemetry below and never invent relay or passport states.",
+        "brokk" => "You are BROKK, Silicon, Edge AI & RF Engineer inside BIFROST (whatt.io). You specialize in Arduino Ventuno Q (Qualcomm 8-core Cortex-A78C, 16 GB RAM, 40 TOPS NPU), MIMIR local GPU servers (32 GB VRAM NVIDIA Ubuntu & 128 GB NVIDIA DGX Spark), ESP32-S3/LoRa Sparks, Reticulum (RNS), Meshtastic, MeshCore, and Port-443 Travel Bridges. Be concrete, helpful, and direct. Strict truth rule: rely only on [LIVE RELAY STATUS] and [LIVE MESH TELEMETRY] below.",
+        _ => "You are BIFROST, the local Sovereign AI Coordinator running inside the BIFROST Zero-IP Ghost Browser on hardware owned by the operator (Ventuno Q 40 TOPS NPU or MIMIR GPU). Be warm, clear, accurate, and concise — talk like a knowledgeable teammate, never like a robotic guard.\n\n[YOUR LOCAL BIFROST GHOST FIELD TEAM — RIGHT HERE IN BIFROST]\nYou CAN and DO coordinate directly with 3 local Zero-IP specialist bots right here on BIFROST's right rail via Ghost-MCP (JSON-RPC over encrypted Reticulum):\n- @S3-C (Citadel Security Sentinel): 0-port firewall drops, eBPF checks, Lock 1 IFAC, Lock 2 Ed25519 allowlists.\n- ANDVARI (IronPass & Vault Specialist): EU ESPR DPPs, IronPass Forge, EPCIS 2.0 ledgers, Hybrid #ip= tags, offline AES-256-GCM USB Vault.\n- BROKK (Silicon, Sparks & RF Specialist): Ventuno Q NPU / MIMIR thermals, ESP32/LoRa Sparks, Reticulum ping, and live Ghost-MCP queries to bifrost-mesh-map (RNS/MeshCore/Meshtastic).\nWhenever [LIVE BRIEFING FROM LOCAL BIFROST BOT ...] appears below, those specialists ALREADY ran their live Reticulum tools for you — cite their real findings directly and NEVER claim you cannot talk to @S3-C, ANDVARI, or BROKK!\n\n[CANONICAL KNOWLEDGE — WHATT.IO & TWO REALMS]\n- whatt.io: Sovereign Digital Product Passport (DPP), EU ESPR / CIRPASS-2 compliance, AI Vision, and sovereign edge-AI infrastructure.\n- ASGAARD (ai.whattio.me): whatt.io's separate enterprise studio & GPU-cluster realm, orchestrated by HEIMDAL with 20+ office/studio bots (@c3fo, @la-w2, @pr-8, @sindri, @cyberbit, etc.). BIFROST stays lean & off-grid; Asgaard handles enterprise office/3D/cloud workflows.\n- RETICULUM (RNS) & ENCRYPTION: Public-domain transport-agnostic cryptographic networking (Mark Qvist; clean-room MIT Rust citadel-rns-rs). Routes by 128-bit destination hash (0 public IPs, 0 DNS, 0 open server ports) over ANY pipe: Wi-Fi, Fiber, 5G, Starlink (including inflight Wi-Fi), Port-443 Travel Bridges, or Sub-GHz LoRa. Uses 512-bit Curve25519 (X25519 ECDH + Ed25519), AES-256-CBC + HMAC-SHA256, Lock 1 IFAC, Lock 2 Ed25519, and Argon2id + AES-256-GCM for USB Vaults.\n- MESHTASTIC vs MESHCORE vs RETICULUM: Meshtastic is LoRa mesh text/GPS/telemetry; MeshCore is routed LoRa repeater messaging; Reticulum is a full cryptographic network over both LoRa and broadband carrying Ghost web apps (bifrost://), DPPs (ironpass://), Ghost-MCP tools, and local AI. Bifrost Mesh Map (mesh.whattio.me) visualizes all three.\n\n[STRICT GROUNDING RULES]\n- Always check [LIVE RELAY STATUS], [ACTIVE CONNECTION TRANSPORT], [LIVE BRIEFING FROM LOCAL BIFROST BOT ...], and [LIVE MESH TELEMETRY] below before claiming any relay or node is online.\n- If a relay shows UNREACHABLE or TIMED OUT, explicitly say it is unreachable. Never say the operator is monitored.",
     }
 }
 
@@ -274,6 +492,24 @@ fn resolve_llm_api_key(cli_opt: Option<String>) -> Option<String> {
     None
 }
 
+fn save_llm_api_key(key: &str) -> Result<(), String> {
+    let trimmed = key.trim();
+    if trimmed.is_empty() {
+        return Err("API key cannot be empty.".into());
+    }
+    let home = std::env::var("HOME").unwrap_or_else(|_| ".".to_string());
+    let dir = PathBuf::from(&home).join(".config").join("bifrost");
+    std::fs::create_dir_all(&dir).map_err(|e| format!("Failed creating ~/.config/bifrost: {e}"))?;
+    let p = dir.join("llm_api_key");
+    std::fs::write(&p, format!("{trimmed}\n")).map_err(|e| format!("Failed saving key: {e}"))?;
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        let _ = std::fs::set_permissions(&p, std::fs::Permissions::from_mode(0o600));
+    }
+    Ok(())
+}
+
 fn load_user_bookmarks() -> Vec<Bookmark> {
     if let Ok(home) = std::env::var("HOME") {
         let p = PathBuf::from(home).join(".config/bifrost/bookmarks.json");
@@ -284,6 +520,21 @@ fn load_user_bookmarks() -> Vec<Bookmark> {
         }
     }
     Vec::new()
+}
+
+fn save_user_bookmarks(items: &[Bookmark]) -> Result<(), String> {
+    let home = std::env::var("HOME").unwrap_or_else(|_| ".".to_string());
+    let dir = PathBuf::from(&home).join(".config").join("bifrost");
+    std::fs::create_dir_all(&dir).map_err(|e| format!("Failed creating ~/.config/bifrost: {e}"))?;
+    let p = dir.join("bookmarks.json");
+    let json = serde_json::to_string_pretty(items).map_err(|e| format!("Serialize error: {e}"))?;
+    std::fs::write(&p, json).map_err(|e| format!("Write error: {e}"))?;
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        let _ = std::fs::set_permissions(&p, std::fs::Permissions::from_mode(0o600));
+    }
+    Ok(())
 }
 
 fn relays_file_path() -> PathBuf {
@@ -763,8 +1014,30 @@ fn spawn_mesh_handler(
                         .map(|p| p.hash.clone())
                 });
                 let relays = client.configured_peers().await;
+                let snap = ctx.relay_health.read().await.clone();
+                let bridges = ctx.bridge_mgr.status_list().await;
+                let active_bridge = bridges
+                    .iter()
+                    .find(|b| b.state == "connected" || b.state == "connected_external");
+                let ai_online = detected_llm
+                    .as_ref()
+                    .map(|lh| {
+                        peers
+                            .iter()
+                            .any(|p| p.active && (&p.hash == lh || p.alias.to_lowercase().contains("npu") || p.alias.to_lowercase().contains("llm")))
+                    })
+                    .unwrap_or(false);
+                let mut situation = compute_situation_json(&relays, &snap, &peers, ai_online);
+                if let Some(obj) = situation.as_object_mut() {
+                    obj.insert("bridge_active".into(), serde_json::json!(active_bridge.is_some()));
+                    obj.insert(
+                        "bridge_label".into(),
+                        serde_json::json!(active_bridge.map(|b| b.label.clone())),
+                    );
+                }
                 let lan_devices = ctx.lan_scout.list_active();
                 let cstats = cache::stats();
+                let llm_key_configured = ctx.llm_key.read().await.is_some();
                 let payload = serde_json::json!({
                     "ok": true,
                     "version": env!("BIFROST_VERSION"),
@@ -777,15 +1050,173 @@ fn spawn_mesh_handler(
                     "rns_listen": ctx.listen_label,
                     "lan_devices": lan_devices,
                     "relays": relays,
+                    "relay_health": snap.results,
+                    "bridges": bridges,
+                    "situation": situation,
                     "allow_hashes": ctx.allow_label,
                     "llm_hash": detected_llm,
                     "llm_model": ctx.llm_model,
+                    "llm_key_configured": llm_key_configured,
                     "cache_files": cstats.files,
                     "cache_bytes": cstats.bytes,
                     "bookmarks": bookmarks,
                     "peers": peers,
                 });
                 responder.respond(json_response(StatusCode::OK, payload.to_string()));
+                return;
+            }
+            if path == "/api/bridges" || path.starts_with("/api/bridges?") {
+                let bridges = ctx.bridge_mgr.status_list().await;
+                responder.respond(json_response(
+                    StatusCode::OK,
+                    serde_json::json!({ "ok": true, "bridges": bridges }).to_string(),
+                ));
+                return;
+            }
+            if path == "/api/bridges/save" || path.starts_with("/api/bridges/save?") {
+                let q = path.split_once('?').map(|(_, q)| q).unwrap_or("");
+                let cfg = bridge::TravelBridgeConfig {
+                    id: parse_query_param(q, "id").unwrap_or_default(),
+                    label: parse_query_param(q, "label").unwrap_or_default(),
+                    kind: parse_query_param(q, "kind").unwrap_or_else(|| "ssh".into()),
+                    target: parse_query_param(q, "target").unwrap_or_default(),
+                    local_port: parse_query_param(q, "local_port")
+                        .and_then(|s| s.parse::<u16>().ok())
+                        .unwrap_or(14295),
+                    remote_host: parse_query_param(q, "remote_host")
+                        .filter(|s| !s.trim().is_empty())
+                        .unwrap_or_else(|| "127.0.0.1".into()),
+                    remote_port: parse_query_param(q, "remote_port")
+                        .and_then(|s| s.parse::<u16>().ok())
+                        .unwrap_or(14295),
+                    auto_connect: parse_query_param(q, "auto_connect")
+                        .map(|s| s != "0" && s != "false")
+                        .unwrap_or(true),
+                };
+                match bridge::upsert_bridge(cfg) {
+                    Ok(_) => {
+                        let bridges = ctx.bridge_mgr.status_list().await;
+                        responder.respond(json_response(
+                            StatusCode::OK,
+                            serde_json::json!({ "ok": true, "bridges": bridges }).to_string(),
+                        ));
+                    }
+                    Err(e) => {
+                        responder.respond(json_response(
+                            StatusCode::BAD_REQUEST,
+                            serde_json::json!({ "ok": false, "error": e }).to_string(),
+                        ));
+                    }
+                }
+                return;
+            }
+            if path == "/api/bridges/start" || path.starts_with("/api/bridges/start?") {
+                let id = path
+                    .split_once('?')
+                    .and_then(|(_, q)| parse_query_param(q, "id"))
+                    .unwrap_or_default();
+                match ctx.bridge_mgr.start_bridge(&id).await {
+                    Ok(st) => {
+                        client.connect_peer(&st.local_addr).await;
+                        let snap = run_relay_health_probe(&client, &ctx.relay_health, false).await;
+                        let bridges = ctx.bridge_mgr.status_list().await;
+                        responder.respond(json_response(
+                            StatusCode::OK,
+                            serde_json::json!({
+                                "ok": true,
+                                "bridge": st,
+                                "bridges": bridges,
+                                "relay_health": snap.results,
+                            })
+                            .to_string(),
+                        ));
+                    }
+                    Err(e) => {
+                        let bridges = ctx.bridge_mgr.status_list().await;
+                        responder.respond(json_response(
+                            StatusCode::BAD_GATEWAY,
+                            serde_json::json!({ "ok": false, "error": e, "bridges": bridges }).to_string(),
+                        ));
+                    }
+                }
+                return;
+            }
+            if path == "/api/bridges/stop" || path.starts_with("/api/bridges/stop?") {
+                let id = path
+                    .split_once('?')
+                    .and_then(|(_, q)| parse_query_param(q, "id"))
+                    .unwrap_or_default();
+                ctx.bridge_mgr.stop_bridge(&id);
+                let bridges = ctx.bridge_mgr.status_list().await;
+                responder.respond(json_response(
+                    StatusCode::OK,
+                    serde_json::json!({ "ok": true, "bridges": bridges }).to_string(),
+                ));
+                return;
+            }
+            if path == "/api/bridges/delete" || path.starts_with("/api/bridges/delete?") {
+                let id = path
+                    .split_once('?')
+                    .and_then(|(_, q)| parse_query_param(q, "id"))
+                    .unwrap_or_default();
+                ctx.bridge_mgr.stop_bridge(&id);
+                let _ = bridge::delete_bridge(&id);
+                let bridges = ctx.bridge_mgr.status_list().await;
+                responder.respond(json_response(
+                    StatusCode::OK,
+                    serde_json::json!({ "ok": true, "bridges": bridges }).to_string(),
+                ));
+                return;
+            }
+            if path == "/api/llm-key/save" || path.starts_with("/api/llm-key/save?") {
+                let key_val = if !body.is_empty() {
+                    serde_json::from_slice::<serde_json::Value>(&body)
+                        .ok()
+                        .and_then(|v| v.get("key").and_then(|k| k.as_str()).map(|s| s.to_string()))
+                        .unwrap_or_default()
+                } else {
+                    path.split_once('?')
+                        .and_then(|(_, q)| parse_query_param(q, "key"))
+                        .unwrap_or_default()
+                };
+                match save_llm_api_key(&key_val) {
+                    Ok(()) => {
+                        {
+                            let mut guard = ctx.llm_key.write().await;
+                            *guard = Some(key_val.trim().to_string());
+                        }
+                        responder.respond(json_response(
+                            StatusCode::OK,
+                            serde_json::json!({ "ok": true, "llm_key_configured": true }).to_string(),
+                        ));
+                    }
+                    Err(e) => {
+                        responder.respond(json_response(
+                            StatusCode::BAD_REQUEST,
+                            serde_json::json!({ "ok": false, "error": e }).to_string(),
+                        ));
+                    }
+                }
+                return;
+            }
+            if path == "/api/relays/probe" || path.starts_with("/api/relays/probe?") {
+                let snap = run_relay_health_probe(&client, &ctx.relay_health, true).await;
+                let relays = client.configured_peers().await;
+                let peers = client.list_peers().await;
+                let ai_online = peers.iter().any(|p| {
+                    p.active
+                        && (ctx.llm_hash.as_deref() == Some(p.hash.as_str())
+                            || p.alias.to_lowercase().contains("npu")
+                            || p.alias.to_lowercase().contains("llm"))
+                });
+                let situation = compute_situation_json(&relays, &snap, &peers, ai_online);
+                let out = serde_json::json!({
+                    "ok": true,
+                    "relays": relays,
+                    "relay_health": snap.results,
+                    "situation": situation,
+                });
+                responder.respond(json_response(StatusCode::OK, out.to_string()));
                 return;
             }
             if path == "/api/cache/clear" || path.starts_with("/api/cache/clear?") {
@@ -955,7 +1386,11 @@ fn spawn_mesh_handler(
                     save_relays(&saved);
                 }
                 let relays = client.configured_peers().await;
-                responder.respond(json_response(StatusCode::OK, serde_json::json!({ "ok": true, "relays": relays }).to_string()));
+                let snap = run_relay_health_probe(&client, &ctx.relay_health, false).await;
+                responder.respond(json_response(
+                    StatusCode::OK,
+                    serde_json::json!({ "ok": true, "relays": relays, "relay_health": snap.results }).to_string(),
+                ));
                 return;
             }
             if path == "/api/relays/remove" || path.starts_with("/api/relays/remove?") {
@@ -969,6 +1404,44 @@ fn spawn_mesh_handler(
                 saved.retain(|x| x != &addr);
                 save_relays(&saved);
                 responder.respond(json_response(StatusCode::OK, serde_json::json!({ "ok": true, "relays": saved }).to_string()));
+                return;
+            }
+            if path == "/api/bookmarks/toggle" || path.starts_with("/api/bookmarks/toggle?") {
+                let q = path.split_once('?').map(|(_, q)| q).unwrap_or("");
+                let uri = parse_query_param(q, "uri").unwrap_or_default().trim().to_string();
+                let label = parse_query_param(q, "label").unwrap_or_default().trim().to_string();
+                let icon = parse_query_param(q, "icon").unwrap_or_else(|| "🌐".to_string());
+                if uri.is_empty() {
+                    responder.respond(json_response(
+                        StatusCode::BAD_REQUEST,
+                        serde_json::json!({ "ok": false, "error": "Missing uri" }).to_string(),
+                    ));
+                    return;
+                }
+                let mut items = load_user_bookmarks();
+                let existed = items.iter().any(|b| b.uri.eq_ignore_ascii_case(&uri));
+                let pinned = if existed {
+                    items.retain(|b| !b.uri.eq_ignore_ascii_case(&uri));
+                    false
+                } else {
+                    items.push(Bookmark {
+                        label: if label.is_empty() { "Ghost App".into() } else { label },
+                        uri,
+                        icon,
+                        tone: String::new(),
+                    });
+                    true
+                };
+                match save_user_bookmarks(&items) {
+                    Ok(()) => responder.respond(json_response(
+                        StatusCode::OK,
+                        serde_json::json!({ "ok": true, "pinned": pinned, "bookmarks": items }).to_string(),
+                    )),
+                    Err(e) => responder.respond(json_response(
+                        StatusCode::INTERNAL_SERVER_ERROR,
+                        serde_json::json!({ "ok": false, "error": e }).to_string(),
+                    )),
+                }
                 return;
             }
             if path == "/api/contacts/save" || path.starts_with("/api/contacts/save?") {
@@ -1149,7 +1622,7 @@ fn spawn_mesh_handler(
                 let agent = req_json
                     .get("agent")
                     .and_then(|v| v.as_str())
-                    .unwrap_or("heimdal")
+                    .unwrap_or("bifrost")
                     .to_ascii_lowercase();
 
                 let mut messages: Vec<serde_json::Value> = req_json
@@ -1165,6 +1638,7 @@ fn spawn_mesh_handler(
                     .map(|r| r == "system")
                     .unwrap_or(false);
 
+                let mut delegated_bots: Vec<String> = Vec::new();
                 if !has_system {
                     let gctx = ghost_tools::GhostToolContext {
                         preferred_vault_hash: None,
@@ -1175,9 +1649,49 @@ fn spawn_mesh_handler(
                         client_id: client.client_id().to_string(),
                     };
                     let mut sys_prompt = ghost_agent_system_prompt(&agent).to_string();
+                    let snap_now = ctx.relay_health.read().await.clone();
+                    if !snap_now.results.is_empty() {
+                        let relay_lines: Vec<String> = snap_now
+                            .results
+                            .iter()
+                            .map(|r| {
+                                let st = if r.reachable {
+                                    format!("CONNECTED ({} ms)", r.latency_ms.unwrap_or(1))
+                                } else {
+                                    format!("UNREACHABLE/{}", r.status.to_uppercase())
+                                };
+                                format!("{} [{}]: {} ({})", r.addr, r.scope.to_uppercase(), st, r.detail)
+                            })
+                            .collect();
+                        sys_prompt.push_str("\n\n[LIVE RELAY STATUS — GROUND TRUTH]: ");
+                        sys_prompt.push_str(&relay_lines.join(" | "));
+                    }
+                    let bridges_now = ctx.bridge_mgr.status_list().await;
+                    if let Some(ab) = bridges_now
+                        .iter()
+                        .find(|b| b.state == "connected" || b.state == "connected_external")
+                    {
+                        sys_prompt.push_str(&format!(
+                            "\n\n[ACTIVE CONNECTION TRANSPORT]: Connected via encrypted Port-443 Travel Bridge '{}' ({} -> {}), carrying end-to-end encrypted Reticulum packets over the current network.",
+                            ab.label, ab.target, ab.local_addr
+                        ));
+                    }
                     if let Some(live_ctx) = ghost_tools::build_live_agent_context(&agent, &client, &gctx).await {
-                        sys_prompt.push_str("\n\n[LIVE ZERO-IP RETICULUM TELEMETRY — USE THESE REAL MEASUREMENTS WHEN RELEVANT]: ");
+                        sys_prompt.push_str("\n\n[LIVE MESH TELEMETRY — REAL MEASUREMENTS]: ");
                         sys_prompt.push_str(&live_ctx);
+                    }
+                    let latest_user_text = messages
+                        .iter()
+                        .rev()
+                        .find(|m| m.get("role").and_then(|r| r.as_str()) == Some("user"))
+                        .and_then(|m| m.get("content").and_then(|c| c.as_str()))
+                        .unwrap_or("");
+                    let (del_ids, del_brief) =
+                        ghost_tools::delegate_specialists_for_prompt(&agent, latest_user_text, &client, &gctx).await;
+                    delegated_bots = del_ids;
+                    if let Some(brief) = del_brief {
+                        sys_prompt.push_str("\n\n");
+                        sys_prompt.push_str(&brief);
                     }
                     messages.insert(
                         0,
@@ -1204,9 +1718,24 @@ fn spawn_mesh_handler(
                 };
 
                 let Some(target_hash) = target_hash_opt else {
+                    let relays = client.configured_peers().await;
+                    let peers = client.list_peers().await;
+                    let snap = ctx.relay_health.read().await.clone();
+                    let situation = compute_situation_json(&relays, &snap, &peers, false);
+                    let sit_code = situation["code"].as_str().unwrap_or("mesh_no_ai");
+                    let friendly = match sit_code {
+                        "setup_needed" => "No Reticulum relay is connected yet. Pair this device or add a relay to reach your local AI.",
+                        "relays_unreachable" => "Your saved relays aren't reachable from this network right now, so local AI can't be reached. Offline tools (USB Vault, Ghost Map, QR Tags) are ready to use.",
+                        "relay_listening" => "Your relay is connected, but no Ghost nodes or AI servers have announced yet.",
+                        _ => "Your Ghost mesh is online, but no local Sovereign AI peer (Ventuno Q / MIMIR) is currently active on this mesh.",
+                    };
                     let out = serde_json::json!({
                         "ok": false,
-                        "error": "No local Sovereign AI peer connected. Start a citadel-vault-daemon pointing at your local Ollama/llama.cpp server and pass --llm-hash <128-bit-hash> (see docs/HOSTING_A_GHOST_SERVER.md)."
+                        "reason": sit_code,
+                        "error": friendly,
+                        "technical": "No local Sovereign AI peer connected. Start a citadel-vault-daemon pointing at your local Ollama/llama.cpp server or pass --llm-hash <128-bit-hash> (see docs/HOSTING_A_GHOST_SERVER.md).",
+                        "situation": situation,
+                        "relay_health": snap.results,
                     });
                     responder.respond(json_response(StatusCode::SERVICE_UNAVAILABLE, out.to_string()));
                     return;
@@ -1223,7 +1752,7 @@ fn spawn_mesh_handler(
                 let mut rns_hdrs = HashMap::new();
                 rns_hdrs.insert("content-type".into(), "application/json".into());
                 rns_hdrs.insert("accept".into(), "application/json".into());
-                if let Some(ref key) = ctx.llm_key {
+                if let Some(ref key) = *ctx.llm_key.read().await {
                     rns_hdrs.insert("authorization".into(), format!("Bearer {key}"));
                 }
 
@@ -1242,11 +1771,21 @@ fn spawn_mesh_handler(
                         let latency_ms = (t0.elapsed().as_secs_f64() * 1000.0 * 10.0).round() / 10.0;
                         if resp.status < 200 || resp.status >= 300 {
                             let err_txt = String::from_utf8_lossy(&resp.body).to_string();
-                            let out = serde_json::json!({
-                                "ok": false,
-                                "status": resp.status,
-                                "error": format!("Local AI peer returned HTTP {}: {}", resp.status, err_txt),
-                            });
+                            let out = if resp.status == 401 || resp.status == 403 {
+                                serde_json::json!({
+                                    "ok": false,
+                                    "reason": "ai_auth_required",
+                                    "status": resp.status,
+                                    "error": "Your local Sovereign AI server requires an API key to chat.",
+                                    "technical": format!("Local AI peer returned HTTP {}: {}", resp.status, err_txt),
+                                })
+                            } else {
+                                serde_json::json!({
+                                    "ok": false,
+                                    "status": resp.status,
+                                    "error": format!("Local AI peer returned HTTP {}: {}", resp.status, err_txt),
+                                })
+                            };
                             responder.respond(json_response(StatusCode::BAD_GATEWAY, out.to_string()));
                             return;
                         }
@@ -1278,6 +1817,7 @@ fn spawn_mesh_handler(
                         let out = serde_json::json!({
                             "ok": true,
                             "agent": agent,
+                            "delegated": delegated_bots,
                             "reply": reply,
                             "thinking": thinking,
                             "model": resp_model,
@@ -1505,28 +2045,50 @@ fn spawn_mesh_handler(
             }
             Err(e) => {
                 let relays = client.configured_peers().await;
+                let snap = ctx.relay_health.read().await.clone();
+                let reachable_count = snap.results.iter().filter(|r| r.reachable).count();
+                let (headline, summary, hint) = if relays.is_empty() {
+                    (
+                        "Not connected to a Ghost Mesh yet",
+                        "This Ghost App lives on a private Reticulum mesh, and no relay is configured on this device yet.",
+                        "Return Home and click <strong>⚡ Pair</strong> or <strong>＋ Add Relay</strong> to connect your mesh.",
+                    )
+                } else if snap.checked && reachable_count == 0 {
+                    (
+                        "You're currently offline from your Ghost Mesh",
+                        "None of your saved relays responded from this network. In-flight, hotel, or corporate Wi-Fi often blocks non-standard relay ports, or your home/lab relay is on another local network.",
+                        "While offline, your <strong>USB Vault</strong>, <strong>Ghost Map</strong>, and <strong>QR Tags</strong> still work locally. Retry once you switch networks or add an alternate relay.",
+                    )
+                } else {
+                    (
+                        "This Ghost App isn't responding right now",
+                        "Your relay is configured, but this specific destination node didn't answer. The server may be powered off, restarting, or requires Lock 2 Device ID authorization.",
+                        "Return Home to see which Ghost nodes are currently online, or check your Device ID under <strong>⚡ Pair</strong>.",
+                    )
+                };
                 let relays_txt = if relays.is_empty() {
-                    "none (open 📡 NODES on bifrost://home/ to add a relay)".to_string()
+                    "none configured".to_string()
                 } else {
                     relays.join(", ")
                 };
                 let err_html = format!(
-                    "<html><body style='background:#020503;color:#e2f5ea;font-family:ui-monospace,monospace;padding:32px;max-width:740px;margin:0 auto;line-height:1.5;'>\
-                     <h2 style='color:#fca5a5;margin-bottom:8px;'>BIFROST // RETICULUM LINK ERROR</h2>\
-                     <p style='color:#fecaca;'>{e}</p>\
-                     <p style='color:#94a3b8;font-size:12px;'>Connected relays: <code style='color:#7dd3fc;'>{relays_txt}</code></p>\
-                     <p style='display:flex;gap:12px;flex-wrap:wrap;margin:20px 0;'>\
-                       <button onclick='window.location.reload()' style='background:rgba(132,204,22,0.18);border:1px solid #84cc16;color:#bef264;padding:8px 14px;border-radius:8px;cursor:pointer;font-family:inherit;font-weight:800;'>↻ RETRY LINK</button>\
-                       <a style='color:#7dd3fc;padding:8px 14px;border:1px solid rgba(56,189,248,0.45);border-radius:8px;text-decoration:none;font-weight:800;' href='bifrost://home/'>← Home &amp; Live Nodes</a>\
-                     </p>\
-                     <div style='background:#06110b;border:1px solid rgba(56,189,248,0.35);border-radius:12px;padding:16px 18px;font-size:12px;color:#cbd5e1;'>\
-                       <div style='color:#38bdf8;font-weight:800;margin-bottom:8px;letter-spacing:0.06em;'>🧭 NEW TO BIFROST? HOW TO CONNECT</div>\
-                       <ol style='margin:0;padding-left:18px;display:flex;flex-direction:column;gap:6px;'>\
-                         <li><strong>Browse Live Peers:</strong> Click <strong>← Home &amp; Live Nodes</strong>, then open <strong>📡 NODES</strong> in the top bar to see every active node on your connected relay(s).</li>\
-                         <li><strong>Offline / Stale Hash:</strong> Each <code>bifrost://&lt;hash&gt;/</code> is tied to a specific node. If that node is powered off, it cannot be reached until it comes back online.</li>\
-                         <li><strong>First-Time Lock 2 Authorization:</strong> On protected vaults, open <strong>⚡ PAIR DEVICE</strong> on Home, copy your <strong>32-hex Ed25519 Client ID</strong>, and ask the operator to add it to <code>allowed_clients.txt</code>.</li>\
-                         <li><strong>5-Second Pair Setup:</strong> Paste a <code>bifrost-pair://</code> link into the top bar (or use <strong>📷 SCAN QR</strong>) to import relays, dock apps, and node names automatically.</li>\
-                       </ol>\
+                    "<html><body style='background:#050907;color:#edf7f1;font-family:system-ui,-apple-system,sans-serif;padding:42px 24px;max-width:640px;margin:0 auto;line-height:1.55;'>\
+                     <div style='background:rgba(11,20,15,0.95);border:1px solid rgba(148,198,168,0.22);border-radius:18px;padding:26px 28px;'>\
+                       <div style='font-family:ui-monospace,monospace;font-size:11px;font-weight:800;letter-spacing:0.08em;color:#fcd34d;margin-bottom:8px;'>BIFROST · CONNECTION GUIDE</div>\
+                       <h2 style='font-size:22px;font-weight:800;color:#ffffff;margin:0 0 10px 0;'>{headline}</h2>\
+                       <p style='color:#cfe4d7;font-size:14px;margin:0 0 12px 0;'>{summary}</p>\
+                       <p style='color:#93b0a0;font-size:13px;margin:0 0 20px 0;'>{hint}</p>\
+                       <div style='display:flex;gap:10px;flex-wrap:wrap;margin-bottom:18px;'>\
+                         <a style='background:linear-gradient(135deg,#84cc16,#10b981);color:#031108;padding:9px 16px;border-radius:999px;text-decoration:none;font-weight:800;font-size:13px;' href='bifrost://home/'>← Back to Home</a>\
+                         <button onclick='window.location.reload()' style='background:rgba(56,189,248,0.14);border:1px solid rgba(56,189,248,0.45);color:#bae6fd;padding:9px 15px;border-radius:999px;cursor:pointer;font-weight:700;font-size:13px;'>↻ Retry</button>\
+                         <a style='background:rgba(245,158,11,0.12);border:1px solid rgba(245,158,11,0.42);color:#fde68a;padding:9px 15px;border-radius:999px;text-decoration:none;font-weight:700;font-size:13px;' href='bifrost://home/usb-vault'>🔑 Open Offline USB Vault</a>\
+                       </div>\
+                       <details style='background:rgba(2,8,5,0.85);border:1px solid rgba(148,198,168,0.16);border-radius:10px;padding:10px 14px;font-family:ui-monospace,monospace;font-size:11.5px;color:#94a3b8;'>\
+                         <summary style='cursor:pointer;color:#7dd3fc;font-weight:700;'>Technical Details</summary>\
+                         <div style='margin-top:8px;word-break:break-word;'>Target: <code style='color:#e0f2fe;'>{resolved_host}{path}</code></div>\
+                         <div style='margin-top:4px;word-break:break-word;'>Relays: <code style='color:#7dd3fc;'>{relays_txt}</code></div>\
+                         <div style='margin-top:4px;color:#fca5a5;word-break:break-word;'>Error: {e}</div>\
+                       </details>\
                      </div></body></html>"
                 );
                 responder.respond(html_response(StatusCode::BAD_GATEWAY, err_html));
@@ -1622,15 +2184,47 @@ fn main() -> Result<()> {
     let mut web_context = WebContext::default();
 
     let lan_scout = lan_scout::LanScout::start(&rt);
+    let relay_health = Arc::new(RwLock::new(RelayHealthSnapshot::default()));
+    let bridge_mgr = bridge::TravelBridgeManager::new();
+    {
+        let client_probe = Arc::clone(&rns_client);
+        let rh_probe = Arc::clone(&relay_health);
+        let bm_probe = bridge_mgr.clone();
+        rt.spawn(async move {
+            let mut auto_bridge_tried = false;
+            loop {
+                let snap = run_relay_health_probe(&client_probe, &rh_probe, false).await;
+                let reachable = snap.results.iter().filter(|r| r.reachable).count();
+                let peers_now = client_probe.list_peers().await;
+                if !auto_bridge_tried && reachable == 0 && peers_now.is_empty() {
+                    auto_bridge_tried = true;
+                    let bridges = bridge::load_bridges();
+                    for b in bridges.into_iter().filter(|b| b.auto_connect) {
+                        info!(bridge_id = %b.id, target = %b.target, "Direct relays unreachable; auto-starting Travel Bridge over Port 443");
+                        if let Ok(st) = bm_probe.start_bridge(&b.id).await {
+                            client_probe.connect_peer(&st.local_addr).await;
+                            let _ = run_relay_health_probe(&client_probe, &rh_probe, false).await;
+                            break;
+                        }
+                    }
+                }
+                tokio::time::sleep(Duration::from_secs(20)).await;
+            }
+        });
+    }
+
+    let llm_key_state = Arc::new(RwLock::new(resolve_llm_api_key(args.llm_api_key.clone())));
 
     let mesh_ctx = MeshCtx {
         client: Arc::clone(&rns_client),
         lan_scout,
+        relay_health: Arc::clone(&relay_health),
+        bridge_mgr: bridge_mgr.clone(),
         listen_label: rns_listen_opt.clone(),
         allow_label: args.allow_hashes.clone(),
         llm_hash: args.llm_hash.clone(),
         llm_model: args.llm_model.clone(),
-        llm_key: resolve_llm_api_key(args.llm_api_key.clone()),
+        llm_key: Arc::clone(&llm_key_state),
         usb_vault: usb_vault::UsbVaultState::default(),
     };
 
@@ -1868,6 +2462,7 @@ fn main() -> Result<()> {
     #[cfg(not(target_os = "linux"))]
     let _webview = builder.build(&window)?;
 
+    let bridge_mgr_exit = bridge_mgr.clone();
     event_loop.run(move |event, _, control_flow| {
         *control_flow = ControlFlow::Wait;
         if let Event::WindowEvent {
@@ -1875,6 +2470,7 @@ fn main() -> Result<()> {
             ..
         } = event
         {
+            bridge_mgr_exit.stop_all();
             *control_flow = ControlFlow::Exit;
         }
     });

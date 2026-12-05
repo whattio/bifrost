@@ -42,7 +42,7 @@ pub const HOME_HTML: &str = r##"<!DOCTYPE html>
   }
   .mono { font-family: ui-monospace, 'JetBrains Mono', SFMono-Regular, Menlo, monospace; }
 
-  /* Minimal Chrome-like Top Bar */
+  /* Calm Single-Row Surface Top Bar */
   .topbar {
     width: 100%;
     padding: 14px 22px;
@@ -50,7 +50,7 @@ pub const HOME_HTML: &str = r##"<!DOCTYPE html>
     align-items: center;
     justify-content: space-between;
     gap: 12px;
-    flex-wrap: wrap;
+    flex-wrap: nowrap;
     z-index: 10;
   }
   .top-left, .top-right { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
@@ -59,50 +59,225 @@ pub const HOME_HTML: &str = r##"<!DOCTYPE html>
     display: inline-flex;
     align-items: center;
     gap: 7px;
-    padding: 5px 11px;
+    padding: 6px 12px;
     border-radius: 999px;
-    font-size: 11px;
+    font-size: 11.5px;
     font-weight: 700;
-    letter-spacing: 0.04em;
-    background: rgba(12, 22, 16, 0.85);
+    letter-spacing: 0.02em;
+    background: rgba(12, 22, 16, 0.90);
     border: 1px solid var(--border);
     color: var(--muted);
+    transition: all 0.16s ease;
   }
+  button.status-chip { cursor: pointer; font-family: inherit; }
+  button.status-chip:hover { background: var(--surface-hover); border-color: rgba(56, 189, 248, 0.55); color: #fff; }
   .status-chip.online {
-    border-color: rgba(132, 204, 22, 0.42);
-    background: rgba(132, 204, 22, 0.11);
+    border-color: rgba(132, 204, 22, 0.45);
+    background: rgba(132, 204, 22, 0.12);
     color: #d9f99d;
   }
+  .status-chip.mesh {
+    border-color: rgba(56, 189, 248, 0.48);
+    background: rgba(56, 189, 248, 0.12);
+    color: #bae6fd;
+  }
   .status-chip.waiting {
-    border-color: rgba(245, 158, 11, 0.42);
-    background: rgba(245, 158, 11, 0.10);
+    border-color: rgba(245, 158, 11, 0.45);
+    background: rgba(245, 158, 11, 0.11);
     color: #fde68a;
+  }
+  .status-chip.offline {
+    border-color: rgba(245, 158, 11, 0.36);
+    background: rgba(24, 18, 10, 0.88);
+    color: #fcd34d;
   }
   .dot {
     width: 7px; height: 7px; border-radius: 50%;
     background: var(--amber);
     box-shadow: 0 0 8px var(--amber);
+    flex-shrink: 0;
   }
   .status-chip.online .dot {
     background: var(--lime);
     box-shadow: 0 0 9px var(--lime);
   }
+  .status-chip.mesh .dot {
+    background: var(--holo);
+    box-shadow: 0 0 9px var(--holo);
+  }
+  .status-chip .chev { opacity: 0.65; font-size: 10px; margin-left: 2px; }
 
   .top-btn {
     display: inline-flex; align-items: center; gap: 6px;
-    background: rgba(12, 22, 16, 0.85);
+    background: rgba(12, 22, 16, 0.88);
     color: #d4e8dc;
     border: 1px solid var(--border);
     border-radius: 999px;
     padding: 6px 13px;
-    font-size: 11.5px;
-    font-weight: 700;
+    font-size: 12px;
+    font-weight: 600;
     cursor: pointer;
     transition: all 0.15s ease;
     text-decoration: none;
   }
   .top-btn:hover { background: var(--surface-hover); border-color: rgba(132,204,22,0.45); color: #fff; }
   .top-btn.active { border-color: rgba(167,139,250,0.6); background: rgba(167,139,250,0.16); color: #ddd6fe; }
+  .top-badge {
+    display: inline-flex; align-items: center; justify-content: center;
+    min-width: 18px; height: 18px; padding: 0 5px;
+    border-radius: 999px; font-size: 10px; font-weight: 800;
+    background: rgba(56, 189, 248, 0.16); color: #7dd3fc;
+    border: 1px solid rgba(56, 189, 248, 0.35);
+  }
+
+  /* Situation-Aware Guide Card (Plain-English Contextual Assistant) */
+  .situation-card {
+    width: 100%;
+    max-width: 740px;
+    margin-bottom: 18px;
+    background: linear-gradient(155deg, rgba(13, 25, 19, 0.96), rgba(7, 15, 12, 0.96));
+    border: 1px solid rgba(245, 158, 11, 0.38);
+    border-radius: 16px;
+    padding: 15px 18px;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    box-shadow: 0 12px 34px rgba(0, 0, 0, 0.42);
+    transition: all 0.2s ease;
+  }
+  .situation-card.tone-info { border-color: rgba(56, 189, 248, 0.42); }
+  .situation-card.tone-warn { border-color: rgba(245, 158, 11, 0.44); }
+  .situation-card.tone-ok { border-color: rgba(132, 204, 22, 0.44); }
+  .situation-card.hidden { display: none; }
+  .stage.chat-active .situation-card { display: none; }
+  .sit-head {
+    display: flex; align-items: flex-start; justify-content: space-between; gap: 10px;
+  }
+  .sit-eyebrow {
+    font-size: 10px; font-weight: 800; letter-spacing: 0.09em;
+    color: #fcd34d; margin-bottom: 3px;
+  }
+  .situation-card.tone-info .sit-eyebrow { color: #7dd3fc; }
+  .situation-card.tone-ok .sit-eyebrow { color: #bef264; }
+  .sit-title { font-size: 15.5px; font-weight: 800; color: #ffffff; line-height: 1.3; }
+  .sit-body { font-size: 13px; color: #c7ddd0; line-height: 1.5; }
+  .sit-relays {
+    display: flex; flex-direction: column; gap: 5px;
+    padding: 9px 11px; border-radius: 10px;
+    background: rgba(3, 9, 6, 0.88); border: 1px solid rgba(148, 198, 168, 0.14);
+  }
+  .sit-relay-row {
+    display: flex; align-items: center; justify-content: space-between; gap: 10px;
+    font-size: 11.5px; color: #dbece2; flex-wrap: wrap;
+  }
+  .sit-relay-left { display: inline-flex; align-items: center; gap: 7px; min-width: 0; }
+  .sit-dot { width: 7px; height: 7px; border-radius: 50%; flex-shrink: 0; }
+  .sit-dot.ok { background: #84cc16; box-shadow: 0 0 7px #84cc16; }
+  .sit-dot.fail { background: #f59e0b; }
+  .sit-scope {
+    font-size: 9.5px; font-weight: 800; padding: 1px 6px; border-radius: 5px;
+    background: rgba(56, 189, 248, 0.12); color: #7dd3fc; border: 1px solid rgba(56, 189, 248, 0.28);
+  }
+  .sit-relay-reason { font-size: 11px; color: #95b0a0; }
+  .sit-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-top: 2px; }
+  .sit-btn {
+    display: inline-flex; align-items: center; gap: 6px;
+    padding: 7px 13px; border-radius: 999px; font-size: 12px; font-weight: 700;
+    cursor: pointer; border: 1px solid var(--border);
+    background: rgba(14, 27, 20, 0.94); color: #e2f5ea;
+    text-decoration: none; transition: all 0.15s ease;
+  }
+  .sit-btn:hover { background: var(--surface-hover); border-color: rgba(132, 204, 22, 0.55); color: #fff; }
+  .sit-btn.primary {
+    background: linear-gradient(135deg, #84cc16, #10b981);
+    color: #031108; border-color: transparent; font-weight: 800;
+  }
+  .sit-btn.primary:hover { opacity: 0.94; color: #031108; }
+  .sit-btn.holo { border-color: rgba(56, 189, 248, 0.42); color: #bae6fd; background: rgba(56, 189, 248, 0.10); }
+  .sit-btn.amber { border-color: rgba(245, 158, 11, 0.42); color: #fde68a; background: rgba(245, 158, 11, 0.10); }
+  .sit-min-btn {
+    background: transparent; border: 1px solid rgba(148, 198, 168, 0.22);
+    color: #8ea99a; border-radius: 999px; padding: 3px 9px; font-size: 11px;
+    cursor: pointer; flex-shrink: 0;
+  }
+  .sit-min-btn:hover { color: #fff; border-color: rgba(148, 198, 168, 0.5); }
+
+  /* Dock Online/Offline Indicators & Divider */
+  .dock-sep {
+    width: 1px; height: 36px; margin: 0 4px;
+    background: rgba(148, 198, 168, 0.18); flex-shrink: 0;
+  }
+  .dock-item { position: relative; }
+  .dock-item.mesh-offline { opacity: 0.52; }
+  .dock-item.mesh-offline:hover { opacity: 0.92; }
+  .dock-pip {
+    position: absolute; top: 6px; right: 14px;
+    width: 7px; height: 7px; border-radius: 50%;
+    border: 1.5px solid #07100c;
+  }
+  .dock-pip.live { background: #84cc16; box-shadow: 0 0 7px #84cc16; }
+  .dock-pip.local { background: #38bdf8; }
+
+  /* Deep Inspector Tabs */
+  .insp-tabs {
+    display: flex; gap: 6px; flex-wrap: wrap;
+    border-bottom: 1px solid var(--border); padding-bottom: 10px;
+  }
+  .insp-tab {
+    background: rgba(10, 20, 15, 0.9);
+    border: 1px solid var(--border);
+    color: #9ab5a5;
+    border-radius: 999px;
+    padding: 6px 12px;
+    font-size: 11.5px;
+    font-weight: 700;
+    cursor: pointer;
+    transition: all 0.15s ease;
+  }
+  .insp-tab:hover { color: #fff; border-color: rgba(56, 189, 248, 0.45); }
+  .insp-tab.active {
+    background: rgba(56, 189, 248, 0.16);
+    border-color: rgba(56, 189, 248, 0.65);
+    color: #e0f2fe;
+  }
+  .insp-pane { display: none; flex-direction: column; gap: 12px; }
+  .insp-pane.active { display: flex; }
+  .guide-step {
+    background: rgba(11, 22, 16, 0.92);
+    border: 1px solid rgba(148, 198, 168, 0.18);
+    border-radius: 12px;
+    padding: 13px 15px;
+    display: flex; flex-direction: column; gap: 5px;
+  }
+  .guide-step-num { font-size: 10px; font-weight: 800; letter-spacing: 0.08em; color: #7dd3fc; }
+  .guide-step-title { font-size: 14px; font-weight: 800; color: #fff; }
+  .guide-step-body { font-size: 12.5px; color: #c4dcd0; line-height: 1.5; }
+  .kv-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+  .kv-box {
+    background: rgba(3, 9, 6, 0.88);
+    border: 1px solid rgba(148, 198, 168, 0.16);
+    border-radius: 10px; padding: 9px 11px;
+  }
+  .kv-lbl { font-size: 10px; color: #7e9b8b; margin-bottom: 3px; }
+  .kv-val { font-size: 13px; font-weight: 800; color: #eaf7f0; }
+
+  /* Guidance Bubble inside Chat (replaces harsh CLI errors) */
+  .msg.guide .bubble {
+    background: linear-gradient(155deg, rgba(13, 25, 19, 0.96), rgba(8, 16, 13, 0.96));
+    border: 1px solid rgba(245, 158, 11, 0.42);
+    color: #e2f2e9;
+    width: 100%;
+  }
+  .guide-tech-details {
+    margin-top: 10px;
+    background: rgba(2, 8, 5, 0.85);
+    border: 1px solid rgba(148, 198, 168, 0.16);
+    border-radius: 9px;
+    padding: 8px 11px;
+    font-size: 11px;
+    color: #94a3b8;
+  }
+  .guide-tech-details summary { cursor: pointer; color: #7dd3fc; font-weight: 700; }
 
   /* Compact Bookmarks Strip (Always 1 click away — Microsite, Ghost Demo, Asgaard, DPP) */
   .quickbar {
@@ -142,26 +317,419 @@ pub const HOME_HTML: &str = r##"<!DOCTYPE html>
   .qlink.amber { border-color: rgba(245, 158, 11, 0.34); color: #fde68a; }
   .qlink.amber:hover { background: rgba(245, 158, 11, 0.16); border-color: rgba(245, 158, 11, 0.62); color: #fff; }
 
-  /* Center Chrome Stage */
+  /* Center Chrome Stage (Pure Focus — Left App Dock + Right Bots & Nodes Rail) */
+  body.chat-mode {
+    height: 100vh;
+    max-height: 100vh;
+    overflow: hidden;
+  }
   .stage {
     --agent-color: #84cc16;
     --agent-glow: rgba(132, 204, 22, 0.22);
     --agent-soft: rgba(132, 204, 22, 0.14);
     flex: 1;
     width: 100%;
-    max-width: 820px;
+    max-width: 920px;
     margin: 0 auto;
-    padding: 0 22px 24px;
+    padding: 0 88px 24px;
     display: flex;
     flex-direction: column;
     align-items: center;
     justify-content: center;
-    transition: all 0.25s ease;
+    transition: all 0.22s ease;
   }
   .stage.chat-active {
     justify-content: flex-start;
-    padding-top: 8px;
+    padding-top: 2px;
+    padding-bottom: 14px;
+    min-height: 0;
+    overflow: hidden;
   }
+  .composer-dock {
+    width: 100%;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    flex-shrink: 0;
+  }
+  .stage.chat-active .hero-brand { order: 1; flex-shrink: 0; margin-bottom: 6px; }
+  .stage.chat-active .chat-thread {
+    order: 2;
+    flex: 1;
+    min-height: 0;
+    overflow-y: auto;
+    margin-top: 4px;
+    margin-bottom: 10px;
+    padding: 4px 6px 14px 2px;
+  }
+  .stage.chat-active .composer-dock {
+    order: 3;
+    align-items: stretch;
+    gap: 8px;
+    padding-top: 10px;
+    border-top: 1px solid rgba(148, 198, 168, 0.12);
+  }
+  .stage.chat-active .composer-dock .prompts-row { order: 1; }
+  .stage.chat-active .composer-dock .omnibox-wrap { order: 2; }
+  .hero-actions {
+    display: none;
+    align-items: center;
+    gap: 8px;
+  }
+  .stage.chat-active .hero-actions { display: inline-flex; }
+  .active-agent-pill {
+    display: inline-flex; align-items: center; gap: 6px;
+    padding: 4px 10px 4px 5px; border-radius: 999px;
+    background: rgba(11, 22, 16, 0.92);
+    border: 1px solid var(--agent-glow, rgba(132, 204, 22, 0.42));
+    color: #e2f5ea; font-size: 11px; font-weight: 700; cursor: pointer;
+  }
+  .active-agent-pill img { width: 18px; height: 18px; border-radius: 50%; object-fit: cover; }
+
+  /* LEFT EDGE: Ubuntu / macOS Auto-Hide App Launcher Dock */
+  .left-dock-zone {
+    position: fixed;
+    left: 0;
+    top: 50%;
+    transform: translateY(-50%);
+    z-index: 45;
+    padding: 20px 14px 20px 10px;
+    display: flex;
+    align-items: center;
+  }
+  .left-dock-handle {
+    position: absolute;
+    left: 3px;
+    top: 50%;
+    transform: translateY(-50%);
+    width: 5px;
+    height: 76px;
+    border-radius: 999px;
+    background: rgba(132, 204, 22, 0.48);
+    box-shadow: 0 0 12px rgba(132, 204, 22, 0.35);
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 0.2s ease;
+  }
+  .left-dock {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 6px;
+    padding: 9px 7px;
+    border-radius: 20px;
+    background: rgba(7, 15, 11, 0.96);
+    border: 1px solid rgba(148, 198, 168, 0.22);
+    box-shadow: 0 14px 40px rgba(0, 0, 0, 0.62), inset 0 1px 0 rgba(255, 255, 255, 0.05);
+    transition: transform 0.22s ease, opacity 0.22s ease;
+  }
+  /* Auto-hide in chat mode (or when explicitly unpinned) — slides cleanly out on left-edge hover! */
+  body.chat-mode:not(.left-dock-pinned) .left-dock,
+  body.left-dock-autohide:not(.left-dock-pinned) .left-dock {
+    transform: translateX(-76px);
+    opacity: 0.06;
+  }
+  body.chat-mode:not(.left-dock-pinned) .left-dock-handle,
+  body.left-dock-autohide:not(.left-dock-pinned) .left-dock-handle {
+    opacity: 0.85;
+  }
+  .left-dock-zone:hover .left-dock,
+  .left-dock-zone:focus-within .left-dock {
+    transform: translateX(0) !important;
+    opacity: 1 !important;
+  }
+  .left-dock-zone:hover .left-dock-handle { opacity: 0 !important; }
+  .ld-item {
+    position: relative;
+    width: 42px;
+    height: 42px;
+    border-radius: 13px;
+    display: grid;
+    place-items: center;
+    font-size: 18px;
+    background: rgba(13, 25, 19, 0.94);
+    border: 1px solid rgba(148, 198, 168, 0.2);
+    color: #d7ece0;
+    text-decoration: none;
+    cursor: pointer;
+    transition: transform 0.15s ease, border-color 0.15s ease, background 0.15s ease, box-shadow 0.15s ease;
+  }
+  .ld-item img { width: 32px; height: 32px; border-radius: 9px; display: block; object-fit: cover; }
+  .ld-item:hover {
+    transform: translateX(3px) scale(1.06);
+    background: rgba(132, 204, 22, 0.16);
+    border-color: rgba(132, 204, 22, 0.62);
+    box-shadow: 0 6px 18px rgba(0, 0, 0, 0.45), 0 0 14px rgba(132, 204, 22, 0.22);
+    color: #fff;
+  }
+  .ld-item.mesh-offline { opacity: 0.48; }
+  .ld-item.mesh-offline:hover { opacity: 0.96; }
+  .ld-pip {
+    position: absolute;
+    top: 3px;
+    right: 3px;
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    border: 1.5px solid #070f0b;
+  }
+  .ld-pip.live { background: #84cc16; box-shadow: 0 0 7px #84cc16; }
+  .ld-pip.local { background: #38bdf8; }
+  .ld-tip {
+    position: absolute;
+    left: 52px;
+    top: 50%;
+    transform: translateY(-50%) translateX(-4px);
+    padding: 5px 10px;
+    border-radius: 8px;
+    background: rgba(6, 14, 10, 0.98);
+    border: 1px solid rgba(148, 198, 168, 0.28);
+    color: #eefaf3;
+    font-size: 11.5px;
+    font-weight: 700;
+    white-space: nowrap;
+    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.6);
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 0.14s ease, transform 0.14s ease;
+    z-index: 60;
+  }
+  .ld-item:hover .ld-tip { opacity: 1; transform: translateY(-50%) translateX(0); }
+  .ld-sep {
+    width: 26px;
+    height: 1px;
+    background: rgba(148, 198, 168, 0.2);
+    margin: 2px 0;
+  }
+  .ld-pin {
+    width: 34px;
+    height: 22px;
+    border-radius: 999px;
+    border: 1px solid rgba(148, 198, 168, 0.2);
+    background: rgba(10, 20, 15, 0.9);
+    color: #7ea18d;
+    font-size: 10px;
+    cursor: pointer;
+    display: grid;
+    place-items: center;
+    margin-top: 2px;
+  }
+  .ld-pin:hover, body.left-dock-pinned .ld-pin {
+    color: #bef264;
+    border-color: rgba(132, 204, 22, 0.5);
+    background: rgba(132, 204, 22, 0.12);
+  }
+
+  /* RIGHT EDGE: Asgaard-Style Circular Bots + Live Mesh Nodes Rail & Flip-Out Card */
+  .right-rail-wrap {
+    position: fixed;
+    right: 12px;
+    top: 50%;
+    transform: translateY(-50%);
+    z-index: 45;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+  }
+  .right-rail {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 7px;
+    padding: 10px 7px;
+    border-radius: 26px;
+    background: rgba(7, 15, 11, 0.96);
+    border: 1px solid rgba(148, 198, 168, 0.22);
+    box-shadow: 0 14px 42px rgba(0, 0, 0, 0.65), inset 0 1px 0 rgba(255, 255, 255, 0.05);
+    max-height: calc(100vh - 130px);
+  }
+  .rail-sec-lbl {
+    font-size: 8.5px;
+    font-weight: 800;
+    letter-spacing: 0.1em;
+    color: #739382;
+    text-transform: uppercase;
+    user-select: none;
+  }
+  .rail-group {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 7px;
+  }
+  .rail-nodes-scroll {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 7px;
+    max-height: 40vh;
+    overflow-y: auto;
+    padding: 2px;
+    scrollbar-width: none;
+  }
+  .rail-nodes-scroll::-webkit-scrollbar { display: none; }
+  .rail-div {
+    width: 28px;
+    height: 1px;
+    background: rgba(148, 198, 168, 0.22);
+    margin: 2px 0;
+  }
+  .rail-orb {
+    position: relative;
+    width: 38px;
+    height: 38px;
+    border-radius: 50%;
+    padding: 2px;
+    background: rgba(6, 13, 10, 0.96);
+    border: 1.5px solid rgba(148, 198, 168, 0.26);
+    display: grid;
+    place-items: center;
+    cursor: pointer;
+    color: #e2f5ea;
+    transition: transform 0.16s ease, border-color 0.16s ease, box-shadow 0.16s ease;
+    flex-shrink: 0;
+  }
+  .rail-orb img {
+    width: 100%;
+    height: 100%;
+    border-radius: 50%;
+    object-fit: cover;
+    display: block;
+    filter: saturate(0.85) brightness(0.9);
+    transition: filter 0.16s ease;
+  }
+  .rail-orb:hover,
+  .rail-orb.focused {
+    transform: scale(1.1);
+    border-color: var(--orb-col, #38bdf8);
+    box-shadow: 0 0 18px var(--orb-glow, rgba(56, 189, 248, 0.42));
+  }
+  .rail-orb:hover img,
+  .rail-orb.active img,
+  .rail-orb.focused img {
+    filter: saturate(1.12) brightness(1.06);
+  }
+  .rail-orb.active {
+    border-color: var(--orb-col, #84cc16);
+    border-width: 2px;
+    box-shadow: 0 0 18px var(--orb-glow, rgba(132, 204, 22, 0.45));
+  }
+  .rail-orb-pip {
+    position: absolute;
+    bottom: 0;
+    right: 0;
+    width: 9px;
+    height: 9px;
+    border-radius: 50%;
+    border: 1.5px solid #060d0a;
+    background: #84cc16;
+    box-shadow: 0 0 6px #84cc16;
+  }
+  .rail-orb-pip.waiting { background: #f59e0b; box-shadow: none; }
+
+  /* Asgaard-Style Flip-Out Card (opens smoothly to the left of the Right Rail) */
+  .rail-flyout {
+    position: fixed;
+    right: 74px;
+    top: 50%;
+    width: 312px;
+    background: rgba(7, 15, 12, 0.98);
+    border: 1.5px solid rgba(56, 189, 248, 0.55);
+    border-radius: 16px;
+    padding: 15px 16px;
+    box-shadow: 0 22px 58px rgba(0, 0, 0, 0.78), 0 0 28px rgba(56, 189, 248, 0.18);
+    z-index: 55;
+    display: none;
+    flex-direction: column;
+    gap: 10px;
+    animation: flyInRight 0.16s ease-out;
+  }
+  .rail-flyout.open { display: flex; }
+  @keyframes flyInRight {
+    from { opacity: 0; transform: translateX(8px); }
+    to { opacity: 1; transform: translateX(0); }
+  }
+  .fly-head { display: flex; align-items: center; gap: 11px; }
+  .fly-avatar {
+    width: 42px; height: 42px; border-radius: 50%; flex-shrink: 0;
+    background: rgba(4, 11, 8, 0.96);
+    border: 1.5px solid var(--fly-col, #38bdf8);
+    display: grid; place-items: center; overflow: hidden;
+    box-shadow: 0 0 16px var(--fly-glow, rgba(56, 189, 248, 0.28));
+  }
+  .fly-avatar img { width: 100%; height: 100%; object-fit: cover; border-radius: 50%; }
+  .fly-title { font-size: 14.5px; font-weight: 800; color: #ffffff; line-height: 1.2; }
+  .fly-sub { font-size: 11.5px; font-weight: 700; color: var(--fly-col, #7dd3fc); margin-top: 2px; }
+  .fly-desc { font-size: 12.5px; color: #c7ddd0; line-height: 1.48; }
+  .fly-stats {
+    display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px;
+  }
+  .fly-stat {
+    background: rgba(2, 8, 5, 0.9);
+    border: 1px solid rgba(148, 198, 168, 0.14);
+    border-radius: 8px; padding: 6px 7px; text-align: center;
+  }
+  .fly-stat-lbl { font-size: 9px; color: #759685; letter-spacing: 0.05em; }
+  .fly-stat-val { font-size: 11.5px; font-weight: 800; color: #e2f5ea; margin-top: 2px; }
+  .fly-addr-row {
+    display: flex; align-items: center; justify-content: space-between; gap: 6px;
+    font-size: 10.5px; color: #bae6fd;
+    background: rgba(2, 8, 5, 0.92);
+    border: 1px solid rgba(56, 189, 248, 0.24);
+    border-radius: 8px; padding: 6px 8px;
+  }
+  .fly-copy-btn {
+    background: rgba(56, 189, 248, 0.14); border: 1px solid rgba(56, 189, 248, 0.35);
+    color: #bae6fd; border-radius: 6px; padding: 2px 7px; font-size: 10px; font-weight: 700;
+    cursor: pointer; flex-shrink: 0;
+  }
+  .fly-copy-btn:hover { background: rgba(56, 189, 248, 0.28); color: #fff; }
+  .fly-foot-link {
+    display: flex; align-items: center; justify-content: space-between;
+    font-size: 11px; color: #8ea99a; padding-top: 4px;
+    border-top: 1px solid rgba(148, 198, 168, 0.14);
+  }
+  .fly-foot-link a, .fly-foot-link button {
+    color: #7dd3fc; text-decoration: none; background: none; border: none;
+    font-size: 11px; font-weight: 700; cursor: pointer; padding: 0;
+  }
+  .fly-foot-link a:hover, .fly-foot-link button:hover { color: #fff; text-decoration: underline; }
+  .fly-meta {
+    font-size: 10.5px; color: #8ea99a;
+    background: rgba(2, 8, 5, 0.9);
+    border: 1px solid rgba(148, 198, 168, 0.16);
+    border-radius: 8px; padding: 6px 9px;
+    word-break: break-all;
+  }
+  .fly-actions { display: flex; flex-direction: column; gap: 6px; }
+  .fly-cta {
+    width: 100%;
+    display: inline-flex; align-items: center; justify-content: center; gap: 7px;
+    padding: 9px 13px; border-radius: 10px;
+    font-size: 12px; font-weight: 800; cursor: pointer;
+    background: rgba(56, 189, 248, 0.14);
+    border: 1px solid var(--fly-col, rgba(56, 189, 248, 0.55));
+    color: #f0f9ff; text-decoration: none;
+    transition: all 0.15s ease;
+  }
+  .fly-cta:hover { background: rgba(56, 189, 248, 0.26); color: #fff; }
+  .fly-cta.primary {
+    background: linear-gradient(135deg, #84cc16, #10b981);
+    border-color: transparent; color: #031108;
+  }
+  .fly-cta.primary:hover { opacity: 0.94; color: #031108; }
+  .fly-row-btns { display: flex; gap: 6px; flex-wrap: wrap; }
+  .fly-row-btns .btn-sm { flex: 1; text-align: center; }
+
+  .minimal-footer-wrap {
+    width: 100%;
+    padding: 4px 20px 14px;
+    display: flex;
+    justify-content: center;
+    z-index: 10;
+    margin-top: auto;
+  }
+  body.chat-mode .minimal-footer-wrap { display: none; }
 
   /* Ghost Special Force Council Strip */
   @keyframes orbitSpin { from { transform: rotate(0deg); } to { transform: rotate(360deg); } }
@@ -175,8 +743,8 @@ pub const HOME_HTML: &str = r##"<!DOCTYPE html>
     transition: all 0.22s ease;
   }
   .stage.chat-active .council-strip {
-    gap: 8px;
-    margin-bottom: 10px;
+    gap: 6px;
+    margin-bottom: 0;
     width: 100%;
     justify-content: flex-start;
   }
@@ -421,9 +989,14 @@ pub const HOME_HTML: &str = r##"<!DOCTYPE html>
     max-width: 740px;
   }
   .stage.chat-active .prompts-row {
-    margin-top: 8px;
+    margin-top: 0;
     max-width: 100%;
     justify-content: flex-start;
+    gap: 6px;
+  }
+  .stage.chat-active .prompts-row .prompt-chip {
+    padding: 4px 10px;
+    font-size: 11px;
   }
   .stage.chat-active .prompt-chip:not(.tool-chip) { display: none; }
   .prompt-chip {
@@ -817,289 +1390,447 @@ pub const HOME_HTML: &str = r##"<!DOCTYPE html>
 </style>
 </head>
 <body>
-  <header class="topbar mono">
+  <header class="topbar">
     <div class="top-left">
-      <span class="status-chip waiting" id="npu-chip">
+      <button type="button" class="status-chip waiting" id="npu-chip" onclick="openInspector('overview')" title="Click to inspect your Reticulum relays, nodes, and security details">
         <span class="dot"></span>
-        <span id="npu-status-text">VENTUNO Q NPU · LINKING...</span>
-      </span>
-      <span class="status-chip">0 HTTP PORTS</span>
-      <span class="status-chip" id="ifac-chip">IFAC: OFF</span>
-      <span class="status-chip" style="border-color:rgba(56,189,248,0.48);background:rgba(56,189,248,0.12);color:#bae6fd;" title="Synced with GitHub Cargo.toml + Git commit SHA">{{BIFROST_BUILD_TAG}}</span>
+        <span id="npu-status-text">Checking your mesh...</span>
+        <span class="chev">▾</span>
+      </button>
+      <button type="button" class="top-btn" id="usb-key-btn" onclick="openUsbVault()" style="display:none;border-color:rgba(245,158,11,0.5);color:#fcd34d;" title="IronPass USB Key &amp; Encrypted Drive">
+        🔑 USB Key
+      </button>
     </div>
     <div class="top-right">
-      <button type="button" class="top-btn mono" onclick="openZen()" style="border-color:rgba(56,189,248,0.5);color:#7dd3fc;" title="Read The Zen of BIFROST — Mantra & Manifesto">
-        ᛉ ZEN
+      <button type="button" class="top-btn" onclick="openQrScanner()" title="Scan a QR code (Pair Device, Hybrid #ip= tag, or Ghost URI)">
+        📷 Scan QR
       </button>
-      <button type="button" class="top-btn mono" id="think-toggle" onclick="toggleThinking()" title="Toggle Qwen3-4B deep reasoning trace">
-        🧠 THINK: OFF
+      <button type="button" class="top-btn" id="contacts-btn" onclick="openContacts()" title="Pair another BIFROST device or manage saved Ghost servers">
+        ⚡ Pair
       </button>
-      <button type="button" class="top-btn mono" onclick="openQrScanner()" style="border-color:rgba(132,204,22,0.55);color:#bef264;">
-        📷 SCAN QR
-      </button>
-      <button type="button" class="top-btn mono" id="usb-key-btn" onclick="openUsbVault()" style="border-color:rgba(245,158,11,0.55);color:#fcd34d;" title="Unlock IronPass IPK1 USB Key & Encrypted Drive in RAM">
-        🔑 USB KEY
-      </button>
-      <a class="top-btn mono" href="bifrost://home/usb-vault" style="text-decoration:none;border-color:rgba(16,185,129,0.55);color:#6ee7b7;" title="Open Full-Screen Sessrumnir Encrypted USB Vault">
-        🏰 USB VAULT
-      </a>
-      <button type="button" class="top-btn mono" id="contacts-btn" onclick="openContacts()" style="border-color:rgba(132,204,22,0.5);color:#d9f99d;" title="Pair another BIFROST device (1-QR Realm sync) or view saved Ghost servers">
-        ⚡ PAIR DEVICE
-      </button>
-      <button type="button" class="top-btn mono" id="nodes-btn" onclick="openDrawer()">
-        📡 NODES (0)
+      <button type="button" class="top-btn" id="nodes-btn" onclick="openInspector('overview')" title="Open Deep Technical Inspector (Relays, Nodes, Security, Guide)">
+        🧭 Deep View <span class="top-badge mono" id="nodes-count-badge">0</span>
       </button>
     </div>
   </header>
 
+  <!-- LEFT EDGE: Ubuntu / macOS Auto-Hide App Launcher Dock -->
+  <div class="left-dock-zone" id="left-dock-zone" aria-label="BIFROST App Launcher">
+    <div class="left-dock-handle" aria-hidden="true"></div>
+    <nav class="left-dock" id="shortcuts">
+      <!-- Dynamically hydrated from bookmarks.json + local offline tools -->
+    </nav>
+  </div>
+
+  <!-- RIGHT EDGE: Asgaard-Style Circular Bots & Live Mesh Nodes Rail -->
+  <aside class="right-rail-wrap" id="right-rail-wrap" aria-label="BIFROST Bots and Live Nodes">
+    <div class="right-rail">
+      <div class="rail-sec-lbl mono">BOTS</div>
+      <div class="rail-group" id="rail-bots">
+        <button type="button" class="rail-orb active" data-agent="bifrost" style="--orb-col:#84cc16;--orb-glow:rgba(132,204,22,0.45);" onmouseenter="openBotFlyout('bifrost', this)" onmouseleave="scheduleCloseFlyout()" onclick="selectAgent('bifrost', true); closeFlyout();">
+          <img src="bifrost://home/icons/bifrost.png" alt="BIFROST" />
+        </button>
+        <button type="button" class="rail-orb" data-agent="s3c" style="--orb-col:#22c55e;--orb-glow:rgba(34,197,94,0.45);" onmouseenter="openBotFlyout('s3c', this)" onmouseleave="scheduleCloseFlyout()" onclick="tagBotInOmnibox('s3c')">
+          <img src="bifrost://home/icons/bot-s3c.png" alt="@S3-C" />
+        </button>
+        <button type="button" class="rail-orb" data-agent="andvari" style="--orb-col:#f59e0b;--orb-glow:rgba(245,158,11,0.45);" onmouseenter="openBotFlyout('andvari', this)" onmouseleave="scheduleCloseFlyout()" onclick="tagBotInOmnibox('andvari')">
+          <img src="bifrost://home/icons/bot-andvari.png" alt="Andvari" />
+        </button>
+        <button type="button" class="rail-orb" data-agent="brokk" style="--orb-col:#38bdf8;--orb-glow:rgba(56,189,248,0.45);" onmouseenter="openBotFlyout('brokk', this)" onmouseleave="scheduleCloseFlyout()" onclick="tagBotInOmnibox('brokk')">
+          <img src="bifrost://home/icons/bot-brokk.png" alt="Brokk" />
+        </button>
+      </div>
+      <div class="rail-div" aria-hidden="true"></div>
+      <div class="rail-sec-lbl mono" id="rail-nodes-lbl">NODES</div>
+      <div class="rail-nodes-scroll" id="rail-nodes"></div>
+    </div>
+  </aside>
+
+  <!-- Asgaard-Style Flip-Out Detail Card for Right Rail Bots & Nodes -->
+  <div class="rail-flyout" id="rail-flyout" onmouseenter="cancelCloseFlyout()" onmouseleave="scheduleCloseFlyout()"></div>
+
   <main class="stage" id="stage">
     <div class="hero-brand">
       <div class="brand-lockup">
-        <img src="bifrost://home/icons/bifrost.png" alt="BIFROST" style="width:62px;height:62px;border-radius:16px;box-shadow:0 0 28px rgba(56,189,248,0.28);border:1px solid rgba(132,204,22,0.42);" />
+        <img src="bifrost://home/icons/bifrost.png" alt="BIFROST" style="width:58px;height:58px;border-radius:15px;box-shadow:0 0 28px rgba(56,189,248,0.26);border:1px solid rgba(132,204,22,0.42);" />
         <div class="wordmark mono">BIFROST</div>
-        <span class="mono" style="padding:4px 10px;border-radius:999px;font-size:11px;font-weight:800;letter-spacing:0.06em;background:rgba(56,189,248,0.14);border:1px solid rgba(56,189,248,0.5);color:#7dd3fc;">{{BIFROST_SHORT_TAG}}</span>
       </div>
-      <div class="tagline mono">ZERO-IP GHOST BROWSER · POWERED BY RETICULUM · OFF-GRID REALM</div>
-      <button type="button" class="new-chat-btn mono" onclick="resetChat()">✦ NEW CHAT</button>
-    </div>
-
-    <div class="council-strip" id="council-strip" role="tablist" aria-label="Ghost-Cleared Special Force">
-      <button type="button" class="bot-medallion active" data-agent="heimdal" style="--m-color:#84cc16;--m-glow:rgba(132,204,22,0.28);--m-soft:rgba(132,204,22,0.16);" onclick="selectAgent('heimdal')">
-        <div class="bot-orb"><img src="bifrost://home/icons/bot-heimdal.png" alt="Heimdal" /></div>
-        <span class="bot-name mono">HEIMDAL</span>
-        <span class="bot-role mono">Bifrost Guardian</span>
-      </button>
-      <button type="button" class="bot-medallion" data-agent="s3c" style="--m-color:#22c55e;--m-glow:rgba(34,197,94,0.30);--m-soft:rgba(34,197,94,0.16);" onclick="selectAgent('s3c')">
-        <div class="bot-orb"><img src="bifrost://home/icons/bot-s3c.png" alt="@S3-C" /></div>
-        <span class="bot-name mono">@S3-C</span>
-        <span class="bot-role mono">Citadel Sentinel</span>
-      </button>
-      <button type="button" class="bot-medallion" data-agent="andvari" style="--m-color:#f59e0b;--m-glow:rgba(245,158,11,0.30);--m-soft:rgba(245,158,11,0.16);" onclick="selectAgent('andvari')">
-        <div class="bot-orb"><img src="bifrost://home/icons/bot-andvari.png" alt="Andvari" /></div>
-        <span class="bot-name mono">ANDVARI</span>
-        <span class="bot-role mono">IronPass Forger</span>
-      </button>
-      <button type="button" class="bot-medallion" data-agent="brokk" style="--m-color:#38bdf8;--m-glow:rgba(56,189,248,0.30);--m-soft:rgba(56,189,248,0.16);" onclick="selectAgent('brokk')">
-        <div class="bot-orb"><img src="bifrost://home/icons/bot-brokk.png" alt="Brokk" /></div>
-        <span class="bot-name mono">BROKK</span>
-        <span class="bot-role mono">Silicon &amp; RF</span>
-      </button>
-    </div>
-
-    <div class="omnibox-wrap">
-      <form class="omnibox" id="omnibox-form" onsubmit="handleOmnibox(event)">
-        <span class="omni-icon" id="omni-icon">✦</span>
-        <input
-          id="omni-input"
-          autocomplete="off"
-          autofocus
-          placeholder="Summon Heimdal · Guardian of the Bifrost — or enter bifrost://, ironpass://, @s3-c..."
-          oninput="updateOmniboxMode()"
-        />
-        <button type="submit" class="omni-submit mono" id="omni-submit">HEIMDAL ↵</button>
-      </form>
-      <div class="omni-hint mono">
-        Ghost-Cleared Special Force · 100% local silicon (Ventuno Q NPU / MIMIR) · Type <code>@s3-c</code>, <code>@andvari</code>, <code>@brokk</code>, or any <code>bifrost://</code> / <code>#ip=</code> URI.
+      <div class="tagline">Private Zero-IP Workspace · Powered by Reticulum</div>
+      <div class="hero-actions">
+        <button type="button" class="active-agent-pill mono" id="active-agent-pill" onclick="openBotFlyout(activeAgent, document.querySelector('#rail-bots .rail-orb.active'), true)" title="Active local AI agent (switch on the right rail)">
+          <img id="active-agent-img" src="bifrost://home/icons/bifrost.png" alt="BIFROST" />
+          <span id="active-agent-lbl">BIFROST</span>
+        </button>
+        <button type="button" class="new-chat-btn mono" onclick="resetChat()">✦ NEW CHAT</button>
       </div>
     </div>
 
-    <div class="prompts-row" id="prompts-row"></div>
+    <!-- Situation-Aware Contextual Guide Card (auto-adapts to real relay/mesh/AI state; hides when fully ready) -->
+    <section class="situation-card tone-info" id="situation-card" aria-live="polite">
+      <div class="sit-head">
+        <div>
+          <div class="sit-eyebrow mono" id="sit-eyebrow">CHECKING CONNECTION</div>
+          <div class="sit-title" id="sit-title">Looking for your Ghost Mesh...</div>
+        </div>
+        <button type="button" class="sit-min-btn" id="sit-min-btn" onclick="toggleSituationCompact()" title="Collapse or expand guidance">Minimize</button>
+      </div>
+      <div id="sit-expandable" style="display:flex;flex-direction:column;gap:10px;">
+        <div class="sit-body" id="sit-body">Testing your saved Reticulum relays to see what's reachable from this network.</div>
+        <div class="sit-relays" id="sit-relays" style="display:none;"></div>
+        <div class="sit-actions" id="sit-actions"></div>
+      </div>
+    </section>
 
     <section class="chat-thread" id="chat-thread" aria-live="polite"></section>
+
+    <div class="composer-dock" id="composer-dock">
+      <div class="omnibox-wrap">
+        <form class="omnibox" id="omnibox-form" onsubmit="handleOmnibox(event)">
+          <span class="omni-icon" id="omni-icon">✦</span>
+          <input
+            id="omni-input"
+            autocomplete="off"
+            autofocus
+            placeholder="Ask BIFROST — or paste a bifrost://, ironpass://, or pair link..."
+            oninput="updateOmniboxMode()"
+          />
+          <button type="submit" class="omni-submit mono" id="omni-submit">BIFROST ↵</button>
+        </form>
+        <div class="omni-hint" id="omni-hint">
+          Ask BIFROST local AI, type a saved server name, or paste any <code>bifrost://</code> or <code>#ip=</code> link.
+        </div>
+      </div>
+
+      <div class="prompts-row" id="prompts-row"></div>
+    </div>
   </main>
 
-  <footer class="bottom-dock-wrap" id="bottom-dock-wrap">
-    <nav class="ghost-dock" id="shortcuts" aria-label="Native Ghost Apps">
-      <a class="dock-item" href="bifrost://9229b16d5c1b1a3435d842e9a595e1f2/">
-        <div class="dock-icon"><img src="bifrost://home/icons/huginn.png" alt="Huginn" style="width:36px;height:36px;border-radius:10px;" /></div>
-        <div class="dock-label">Huginn</div>
-      </a>
-      <a class="dock-item" href="bifrost://646f21f37516483534ee65dd42f7d08f/">
-        <div class="dock-icon"><img src="bifrost://home/icons/ironpass.png" alt="IronPass Forge" style="width:36px;height:36px;border-radius:10px;" /></div>
-        <div class="dock-label">Forge</div>
-      </a>
-      <a class="dock-item" href="bifrost://7b940270ec9ce7685a533112fd603723/">
-        <div class="dock-icon"><img src="bifrost://home/icons/citadel.png" alt="Microsite" style="width:36px;height:36px;border-radius:10px;" /></div>
-        <div class="dock-label">Microsite</div>
-      </a>
-      <a class="dock-item" href="bifrost://7b940270ec9ce7685a533112fd603723/sess/">
-        <div class="dock-icon"><img src="bifrost://home/icons/bifrost.png" alt="Sessrumnir" style="width:36px;height:36px;border-radius:10px;" /></div>
-        <div class="dock-label">Sessrumnir</div>
-      </a>
-      <a class="dock-item" href="ironpass://7b940270ec9ce7685a533112fd603723/dpp/drone-01">
-        <div class="dock-icon">📜</div>
-        <div class="dock-label">DPP Ledger</div>
-      </a>
-      <a class="dock-item" href="bifrost://home/qr-sheet">
-        <div class="dock-icon">🖨️</div>
-        <div class="dock-label">QR Tags</div>
-      </a>
-      <a class="dock-item" href="bifrost://home/usb-vault" title="Full-Screen Sessrumnir Encrypted USB Vault">
-        <div class="dock-icon">🔑</div>
-        <div class="dock-label">USB Vault</div>
-      </a>
-      <a class="dock-item" href="bifrost://home/ghost-map" title="Offline Private Ghost Relay Map (0 Clearnet Calls)">
-        <div class="dock-icon">🗺️</div>
-        <div class="dock-label">Ghost Map</div>
-      </a>
-      <button type="button" class="dock-item" onclick="openDrawer()">
-        <div class="dock-icon">📡</div>
-        <div class="dock-label">Nodes</div>
-      </button>
-    </nav>
-    <div class="crypto-footer mono">
-      🔒 <strong>512-bit Curve25519</strong> (<strong>X25519</strong> ephemeral ECDH + <strong>Ed25519</strong> auth) · <strong>AES-256-CBC + HMAC-SHA256</strong> over Reticulum · 0 DNS · 0 TLS CAs · 0 Open Ports
-    </div>
+  <footer class="minimal-footer-wrap" id="bottom-dock-wrap">
+    <button type="button" class="crypto-footer" onclick="openInspector('security')" style="cursor:pointer;" title="Click to inspect full encryption, IFAC, Lock 2 Device ID &amp; build details">
+      🔒 <strong>End-to-End Encrypted</strong> · Zero DNS · Zero Open Ports · <span style="color:#7dd3fc;">Inspect Security →</span>
+    </button>
   </footer>
 
-  <!-- Slide-over Reticulum Nodes & Wire Inspector Drawer -->
+  <!-- Unified Progressive-Disclosure Deep View / Technical Inspector Drawer -->
   <div class="drawer-backdrop" id="drawer-backdrop" onclick="if(event.target===this) closeDrawer()">
     <aside class="drawer">
       <div class="drawer-head">
-        <h2 class="mono">📡 RETICULUM MESH NODES</h2>
+        <div>
+          <h2 class="mono">🧭 BIFROST DEEP VIEW</h2>
+          <div style="font-size:11.5px;color:var(--muted);margin-top:2px;">Relays, live mesh topology, locks &amp; quick guide</div>
+        </div>
         <button type="button" class="top-btn mono" onclick="closeDrawer()">✕ CLOSE</button>
       </div>
-      <div class="mono" style="font-size:11px; color:var(--muted);" id="listen-info">Scanning Reticulum announces...</div>
-      <div class="ironman-hud" id="mesh-ironman-hud">
-        <div class="ironman-hud-head">
-          <div style="display:flex;align-items:center;gap:8px;">
-            <svg width="26" height="26" viewBox="0 0 32 32" fill="none" aria-hidden="true">
-              <circle cx="16" cy="16" r="13" stroke="#38bdf8" stroke-width="1.5" stroke-dasharray="4 3"/>
-              <circle cx="16" cy="16" r="8" stroke="#84cc16" stroke-width="1.5"/>
-              <polygon points="16,10 21,19 11,19" stroke="#e0f2fe" stroke-width="1.4" fill="rgba(56,189,248,0.2)"/>
-              <circle cx="16" cy="16" r="2" fill="#bef264"/>
-            </svg>
-            <div>
-              <div class="mono" style="font-size:10.5px;font-weight:800;color:#e0f2fe;letter-spacing:0.08em;">STARK // RETICULUM MESH HUD</div>
-              <div class="mono" style="font-size:9.5px;color:#759685;">0-PORT CRYPTOGRAPHIC TOPOLOGY (CLICK NODE TO FILTER)</div>
+
+      <div class="insp-tabs" role="tablist">
+        <button type="button" class="insp-tab active" data-tab="overview" onclick="switchInspectorTab('overview')">Overview &amp; Relays</button>
+        <button type="button" class="insp-tab" data-tab="nodes" id="insp-tab-nodes" onclick="switchInspectorTab('nodes')">Nodes (0)</button>
+        <button type="button" class="insp-tab" data-tab="security" onclick="switchInspectorTab('security')">Security &amp; Locks</button>
+        <button type="button" class="insp-tab" data-tab="guide" onclick="switchInspectorTab('guide')">How It Works</button>
+      </div>
+
+      <!-- TAB 1: OVERVIEW & RELAYS -->
+      <div class="insp-pane active" id="insp-pane-overview">
+        <div class="kv-grid">
+          <div class="kv-box">
+            <div class="kv-lbl">Mesh Relays</div>
+            <div class="kv-val mono" id="ov-relays">Checking...</div>
+          </div>
+          <div class="kv-box">
+            <div class="kv-lbl">Live Ghost Nodes</div>
+            <div class="kv-val mono" id="ov-nodes">0 online</div>
+          </div>
+          <div class="kv-box">
+            <div class="kv-lbl">Local Sovereign AI</div>
+            <div class="kv-val mono" id="ov-ai">Not linked</div>
+          </div>
+          <div class="kv-box">
+            <div class="kv-lbl">Hardware USB Key</div>
+            <div class="kv-val mono" id="ov-usb">Not inserted</div>
+          </div>
+        </div>
+
+        <div class="peer-card" style="border-color:rgba(56,189,248,0.38);">
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;">
+            <div class="mono" style="font-size:11px;font-weight:800;color:#7dd3fc;">🌐 RETICULUM RELAYS</div>
+            <button type="button" class="btn-sm holo mono" id="probe-relays-btn" onclick="reprobeRelays()">↻ RE-TEST RELAYS</button>
+          </div>
+          <div style="font-size:11.5px;color:var(--muted);">Relays connect your device to your private mesh. Saved in <code>~/.config/bifrost/peers.json</code>.</div>
+          <div id="relays-list" style="display:flex;flex-direction:column;gap:6px;font-size:11.5px;color:var(--muted);">Checking saved relays...</div>
+          <form onsubmit="event.preventDefault(); addRelayPeer();" style="display:flex;gap:6px;margin-top:4px;">
+            <input id="relay-addr-input" class="mono" placeholder="Add relay host:port (e.g. 203.0.113.10:14290)" style="flex:1;background:rgba(2,8,5,0.92);border:1px solid var(--border);color:#fff;border-radius:8px;padding:7px 9px;font-size:11px;outline:none;" />
+            <button type="submit" class="btn-sm mono">＋ CONNECT</button>
+          </form>
+          <div id="relay-msg" class="mono" style="font-size:10.5px;color:var(--muted);"></div>
+        </div>
+
+        <div class="peer-card" id="travel-bridge-card" style="border-color:rgba(132,204,22,0.42);">
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;">
+            <div class="mono" style="font-size:11px;font-weight:800;color:var(--lime);">✈️ TRAVEL BRIDGE (PORT 443 · PLANES &amp; HOTELS)</div>
+          </div>
+          <div style="font-size:11.5px;color:var(--muted);line-height:1.45;">
+            Automatically bridges your Reticulum relay over standard Port 443 when direct ports (like <code>14290</code>) are blocked on flight or hotel Wi-Fi. Still 0 open server ports &amp; end-to-end encrypted.
+          </div>
+          <div id="bridges-list" style="display:flex;flex-direction:column;gap:7px;font-size:11.5px;color:var(--muted);">No travel bridges configured yet.</div>
+          <details id="add-bridge-details" style="margin-top:4px;">
+            <summary class="mono" style="font-size:11px;font-weight:700;color:#7dd3fc;cursor:pointer;">＋ Add Travel Bridge (SSH or Cloudflare TCP)</summary>
+            <form onsubmit="event.preventDefault(); saveTravelBridge();" style="display:flex;flex-direction:column;gap:7px;margin-top:8px;">
+              <div style="display:grid;grid-template-columns:1fr 1fr;gap:6px;">
+                <select id="br-kind" class="mono" onchange="updateBridgeTargetPlaceholder()" style="background:#020805;color:#e0f2fe;border:1px solid var(--border);border-radius:8px;padding:7px 9px;font-size:11px;outline:none;color-scheme:dark;">
+                  <option value="ssh">SSH Tunnel (~/.ssh/config)</option>
+                  <option value="cloudflared">Cloudflare Access TCP</option>
+                </select>
+                <input id="br-label" placeholder="Label (e.g. Dubai Lab)" style="background:rgba(2,8,5,0.92);border:1px solid var(--border);color:#fff;border-radius:8px;padding:7px 9px;font-size:11.5px;outline:none;" />
+              </div>
+              <div style="display:grid;grid-template-columns:1.6fr 0.8fr;gap:6px;">
+                <input id="br-target" class="mono" placeholder="SSH host alias (e.g. my-relay-host)" style="background:rgba(2,8,5,0.92);border:1px solid var(--border);color:#bae6fd;border-radius:8px;padding:7px 9px;font-size:11px;outline:none;" />
+                <input id="br-port" class="mono" type="number" min="1024" max="65535" value="14295" placeholder="Port" style="background:rgba(2,8,5,0.92);border:1px solid var(--border);color:#fff;border-radius:8px;padding:7px 9px;font-size:11px;outline:none;" />
+              </div>
+              <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;">
+                <label style="display:inline-flex;align-items:center;gap:6px;font-size:11.5px;color:#cfe4d7;cursor:pointer;">
+                  <input id="br-auto" type="checkbox" checked /> Auto-connect when offline
+                </label>
+                <button type="submit" class="btn-sm mono">💾 SAVE &amp; CONNECT</button>
+              </div>
+              <div id="br-msg" class="mono" style="font-size:10.5px;color:var(--muted);"></div>
+            </form>
+          </details>
+        </div>
+
+        <div class="peer-card" style="border-color:rgba(16,185,129,0.35);">
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;">
+            <div class="mono" style="font-size:11px;font-weight:800;color:#6ee7b7;">💾 LOCAL ENCRYPTED ASSET CACHE</div>
+            <button type="button" class="btn-sm amber mono" onclick="clearEncCache()">🧹 CLEAR</button>
+          </div>
+          <div id="enc-cache-info" class="mono" style="font-size:11px;color:var(--muted);">0 files · 0.0 MB (static JS/CSS/3D models only)</div>
+        </div>
+
+        <div class="peer-card" style="border-color:rgba(245,158,11,0.35);">
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;">
+            <div class="mono" style="font-size:11px;font-weight:800;color:#fcd34d;">🔑 IRONPASS USB KEY &amp; VAULT</div>
+            <div style="display:flex;gap:6px;">
+              <button type="button" class="btn-sm amber mono" onclick="closeDrawer(); openUsbVault();">OPEN DRAWER</button>
+              <a class="btn-sm mono" style="text-decoration:none;" href="bifrost://home/usb-vault">FULL VAULT →</a>
             </div>
           </div>
-          <button type="button" class="mono" id="hud-core-links" onclick="setMeshFilter('all')" style="font-size:10px;font-weight:800;color:#bef264;background:rgba(132,204,22,0.14);border:1px solid rgba(132,204,22,0.4);padding:2px 8px;border-radius:999px;cursor:pointer;">0 LIVE · ALL</button>
-        </div>
-        <div class="tron-svg-wrap">
-          <svg viewBox="0 0 500 184" width="100%" style="display:block;height:auto;" aria-label="Reticulum Ironman TRON Mesh Topology">
-            <!-- TRON Perspective Grid -->
-            <g stroke="rgba(56,189,248,0.08)" stroke-width="1">
-              <line x1="0" y1="46" x2="500" y2="46"/><line x1="0" y1="92" x2="500" y2="92"/><line x1="0" y1="138" x2="500" y2="138"/>
-              <line x1="100" y1="0" x2="100" y2="184"/><line x1="200" y1="0" x2="200" y2="184"/><line x1="300" y1="0" x2="300" y2="184"/><line x1="400" y1="0" x2="400" y2="184"/>
-            </g>
-            <!-- HUD Corner Brackets -->
-            <path d="M8 20V8h12M492 20V8h-12M8 164v12h12M492 164v12h-12" stroke="#38bdf8" stroke-width="1.5" fill="none" opacity="0.65"/>
-            <!-- Circuit Traces from Reticulum Core (250, 82) -->
-            <polyline points="222,70 155,40 120,40" stroke="#38bdf8" stroke-width="1.6" fill="none" opacity="0.75"/>
-            <polyline points="278,70 345,40 380,40" stroke="#c084fc" stroke-width="1.6" fill="none" opacity="0.75"/>
-            <polyline points="222,94 155,134 120,134" stroke="#10b981" stroke-width="1.6" fill="none" opacity="0.75"/>
-            <polyline points="278,94 345,134 380,134" stroke="#f59e0b" stroke-width="1.6" fill="none" opacity="0.75"/>
-            <line x1="250" y1="112" x2="250" y2="146" stroke="#7dd3fc" stroke-width="1.6" stroke-dasharray="4 3" opacity="0.8"/>
-            <!-- Center Arc-Reactor Core -->
-            <g class="tron-node" onclick="setMeshFilter('all')">
-              <circle cx="250" cy="82" r="32" stroke="#38bdf8" stroke-width="1.2" stroke-dasharray="5 3" fill="rgba(56,189,248,0.06)"/>
-              <circle cx="250" cy="82" r="24" stroke="#84cc16" stroke-width="1.6" fill="rgba(2,12,8,0.92)"/>
-              <polygon points="250,67 263,90 237,90" stroke="#e0f2fe" stroke-width="1.3" fill="rgba(56,189,248,0.18)"/>
-              <text x="250" y="102" text-anchor="middle" fill="#bef264" font-family="monospace" font-size="7.5" font-weight="800">RNS CORE</text>
-            </g>
-            <!-- 1. SPARKS (ESP32 / LoRa) -->
-            <g class="tron-node" onclick="setMeshFilter('spark')">
-              <rect x="16" y="18" width="104" height="44" rx="7" stroke="#38bdf8" stroke-width="1.4" fill="rgba(4,16,24,0.92)"/>
-              <rect x="24" y="29" width="16" height="16" rx="3" stroke="#38bdf8" stroke-width="1.3" fill="rgba(56,189,248,0.16)"/>
-              <circle cx="32" cy="37" r="3" fill="#bef264"/>
-              <text x="46" y="34" fill="#e0f2fe" font-family="monospace" font-size="9" font-weight="800">SPARKS</text>
-              <text x="46" y="45" fill="#7dd3fc" font-family="monospace" font-size="7.5">ESP32 / LoRa</text>
-              <text id="svg-cnt-sparks" x="112" y="35" text-anchor="end" fill="#38bdf8" font-family="monospace" font-size="11" font-weight="800">0</text>
-            </g>
-            <!-- 2. AI BRAIN (Ventuno 40 TOPS NPU) -->
-            <g class="tron-node" onclick="setMeshFilter('ai')">
-              <rect x="380" y="18" width="104" height="44" rx="7" stroke="#c084fc" stroke-width="1.4" fill="rgba(16,8,28,0.92)"/>
-              <polygon points="396,27 404,32 404,42 396,47 388,42 388,32" stroke="#c084fc" stroke-width="1.3" fill="rgba(168,85,247,0.2)"/>
-              <circle cx="396" cy="37" r="2.5" fill="#bef264"/>
-              <text x="410" y="34" fill="#f3e8ff" font-family="monospace" font-size="9" font-weight="800">AI BRAIN</text>
-              <text x="410" y="45" fill="#d8b4fc" font-family="monospace" font-size="7.5">40 TOPS NPU</text>
-              <text id="svg-cnt-ai" x="476" y="35" text-anchor="end" fill="#c084fc" font-family="monospace" font-size="11" font-weight="800">0</text>
-            </g>
-            <!-- 3. MICROSITES & VAULTS -->
-            <g class="tron-node" onclick="setMeshFilter('site')">
-              <rect x="16" y="112" width="104" height="44" rx="7" stroke="#10b981" stroke-width="1.4" fill="rgba(4,20,14,0.92)"/>
-              <circle cx="32" cy="134" r="8" stroke="#10b981" stroke-width="1.3" fill="rgba(16,185,129,0.16)"/>
-              <ellipse cx="32" cy="134" rx="3.5" ry="8" stroke="#6ee7b7" stroke-width="1" fill="none"/>
-              <text x="46" y="130" fill="#ecfdf5" font-family="monospace" font-size="9" font-weight="800">SITES</text>
-              <text x="46" y="141" fill="#6ee7b7" font-family="monospace" font-size="7.5">0-Port Web</text>
-              <text id="svg-cnt-web" x="112" y="131" text-anchor="end" fill="#10b981" font-family="monospace" font-size="11" font-weight="800">0</text>
-            </g>
-            <!-- 4. APPS (Forge & Huginn) -->
-            <g class="tron-node" onclick="setMeshFilter('app')">
-              <rect x="380" y="112" width="104" height="44" rx="7" stroke="#f59e0b" stroke-width="1.4" fill="rgba(22,14,4,0.92)"/>
-              <rect x="389" y="126" width="6" height="6" rx="1" fill="#fcd34d"/>
-              <rect x="397" y="126" width="6" height="6" rx="1" fill="#fcd34d"/>
-              <rect x="389" y="134" width="6" height="6" rx="1" fill="#fcd34d"/>
-              <rect x="397" y="134" width="6" height="6" rx="1" fill="#38bdf8"/>
-              <text x="410" y="130" fill="#fef3c7" font-family="monospace" font-size="9" font-weight="800">APPS</text>
-              <text x="410" y="141" fill="#fcd34d" font-family="monospace" font-size="7.5">Forge/Huginn</text>
-              <text id="svg-cnt-apps" x="476" y="131" text-anchor="end" fill="#f59e0b" font-family="monospace" font-size="11" font-weight="800">0</text>
-            </g>
-            <!-- 5. ASGAARD & COMPUTERS -->
-            <g class="tron-node" onclick="setMeshFilter('asgaard')">
-              <rect x="176" y="144" width="148" height="32" rx="7" stroke="#7dd3fc" stroke-width="1.4" fill="rgba(4,16,26,0.94)"/>
-              <rect x="186" y="152" width="16" height="11" rx="2" stroke="#7dd3fc" stroke-width="1.2" fill="rgba(125,211,252,0.14)"/>
-              <text x="208" y="159" fill="#e0f2fe" font-family="monospace" font-size="8.5" font-weight="800">ASGAARD &amp; NODES</text>
-              <text x="208" y="169" fill="#7dd3fc" font-family="monospace" font-size="7">Hosts / Relays</text>
-              <text id="svg-cnt-comp" x="315" y="163" text-anchor="end" fill="#bae6fd" font-family="monospace" font-size="11" font-weight="800">0</text>
-            </g>
-          </svg>
-        </div>
-        <div class="hud-grid">
-          <div class="hud-tile active" id="tile-all" onclick="setMeshFilter('all')" style="border-color:rgba(132,204,22,0.45);">
-            <div class="hud-lbl mono" style="color:#bef264;">ALL NODES</div>
-            <div class="hud-cnt mono" id="hud-count-all" style="color:#bef264;">0</div>
-          </div>
-          <div class="hud-tile" id="tile-spark" onclick="setMeshFilter('spark')" style="border-color:rgba(56,189,248,0.38);">
-            <div class="hud-lbl mono">SPARKS</div>
-            <div class="hud-cnt mono" id="hud-count-sparks" style="color:#38bdf8;">0</div>
-          </div>
-          <div class="hud-tile" id="tile-ai" onclick="setMeshFilter('ai')" style="border-color:rgba(168,85,247,0.42);">
-            <div class="hud-lbl mono">AI BRAIN</div>
-            <div class="hud-cnt mono" id="hud-count-ai" style="color:#d8b4fe;">0</div>
-          </div>
-          <div class="hud-tile" id="tile-site" onclick="setMeshFilter('site')" style="border-color:rgba(16,185,129,0.42);">
-            <div class="hud-lbl mono">SITES</div>
-            <div class="hud-cnt mono" id="hud-count-web" style="color:#6ee7b7;">0</div>
-          </div>
-          <div class="hud-tile" id="tile-app" onclick="setMeshFilter('app')" style="border-color:rgba(245,158,11,0.42);">
-            <div class="hud-lbl mono">APPS/ASG</div>
-            <div class="hud-cnt mono" id="hud-count-apps" style="color:#fcd34d;">0</div>
-          </div>
-        </div>
-        <div class="mono" style="font-size:10px;color:#759685;line-height:1.4;">
-          Reticulum routes by <strong style="color:#bae6fd;">128-bit cryptographic hash</strong> (zero IP/DNS). Every node above is end-to-end encrypted via X25519 + Ed25519.
+          <div style="font-size:11.5px;color:var(--muted);">Works 100% offline. Encrypt files with AES-256-GCM onto your USB drive or unlock your hardware identity in RAM.</div>
         </div>
       </div>
-      <div class="peer-card" style="border-color:rgba(56,189,248,0.38);">
-        <div class="mono" style="font-size:11px;font-weight:800;color:#7dd3fc;">🌐 RETICULUM RELAYS (SAVED TO ~/.config/bifrost/peers.json)</div>
-        <div id="relays-list" class="mono" style="font-size:11px;color:var(--muted);">None configured yet.</div>
-        <form onsubmit="event.preventDefault(); addRelayPeer();" style="display:flex;gap:6px;">
-          <input id="relay-addr-input" class="mono" placeholder="IP:port or host:port (e.g. 203.0.113.10:14290)" style="flex:1;background:rgba(2,8,5,0.92);border:1px solid var(--border);color:#fff;border-radius:8px;padding:6px 9px;font-size:11px;outline:none;" />
-          <button type="submit" class="btn-sm mono">＋ CONNECT</button>
-        </form>
-        <div id="relay-msg" class="mono" style="font-size:10.5px;color:var(--muted);"></div>
-      </div>
-      <div class="peer-card" style="border-color:rgba(16,185,129,0.38);">
-        <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;">
-          <div class="mono" style="font-size:11px;font-weight:800;color:#6ee7b7;">💾 ENCRYPTED ASSET CACHE (SHA-256-CTR + HMAC)</div>
-          <button type="button" class="btn-sm amber mono" onclick="clearEncCache()">🧹 CLEAR</button>
-        </div>
-        <div id="enc-cache-info" class="mono" style="font-size:11px;color:var(--muted);">0 files · 0.0 MB (static JS/CSS/3D models only · dynamic routes bypassed)</div>
-      </div>
-      <div class="peer-card" style="border-color:rgba(56,189,248,0.42);">
-        <div class="mono" style="font-size:11px;font-weight:800;color:#38bdf8;">🔌 AUTO-DETECTED ESP32-S3 HARDWARE (LAN UDP 14299)</div>
-        <div id="lan-esp32-list" class="mono" style="font-size:11px;color:var(--muted);">Listening passively for SINDRI / BifrostNode.h beacons on LAN...</div>
-      </div>
-      <div id="peers-list" style="display:flex; flex-direction:column; gap:10px;"></div>
 
-      <div class="probe-box">
-        <div class="mono" style="font-size:11px; font-weight:800; color:var(--amber);">⚡ RAW JSON-OVER-RETICULUM PROBE</div>
-        <input id="dpp-target" class="mono" value="7b940270ec9ce7685a533112fd603723" placeholder="128-bit destination hash" />
-        <input id="dpp-path" class="mono" value="/dpp/drone-01" placeholder="Path (e.g. /dpp/drone-01)" />
-        <button type="button" class="btn-sm amber mono" onclick="probeJson()">FETCH PURE JSON</button>
-        <pre class="probe-out mono" id="dpp-out">Ready.</pre>
+      <!-- TAB 2: LIVE NODES & TOPOLOGY -->
+      <div class="insp-pane" id="insp-pane-nodes">
+        <div class="mono" style="font-size:11px; color:var(--muted);" id="listen-info">Scanning Reticulum announces...</div>
+        <div class="ironman-hud" id="mesh-ironman-hud">
+          <div class="ironman-hud-head">
+            <div style="display:flex;align-items:center;gap:8px;">
+              <svg width="26" height="26" viewBox="0 0 32 32" fill="none" aria-hidden="true">
+                <circle cx="16" cy="16" r="13" stroke="#38bdf8" stroke-width="1.5" stroke-dasharray="4 3"/>
+                <circle cx="16" cy="16" r="8" stroke="#84cc16" stroke-width="1.5"/>
+                <polygon points="16,10 21,19 11,19" stroke="#e0f2fe" stroke-width="1.4" fill="rgba(56,189,248,0.2)"/>
+                <circle cx="16" cy="16" r="2" fill="#bef264"/>
+              </svg>
+              <div>
+                <div class="mono" style="font-size:10.5px;font-weight:800;color:#e0f2fe;letter-spacing:0.08em;">STARK // RETICULUM MESH HUD</div>
+                <div class="mono" style="font-size:9.5px;color:#759685;">0-PORT CRYPTOGRAPHIC TOPOLOGY (CLICK NODE TO FILTER)</div>
+              </div>
+            </div>
+            <button type="button" class="mono" id="hud-core-links" onclick="setMeshFilter('all')" style="font-size:10px;font-weight:800;color:#bef264;background:rgba(132,204,22,0.14);border:1px solid rgba(132,204,22,0.4);padding:2px 8px;border-radius:999px;cursor:pointer;">0 LIVE · ALL</button>
+          </div>
+          <div class="tron-svg-wrap">
+            <svg viewBox="0 0 500 184" width="100%" style="display:block;height:auto;" aria-label="Reticulum Ironman TRON Mesh Topology">
+              <g stroke="rgba(56,189,248,0.08)" stroke-width="1">
+                <line x1="0" y1="46" x2="500" y2="46"/><line x1="0" y1="92" x2="500" y2="92"/><line x1="0" y1="138" x2="500" y2="138"/>
+                <line x1="100" y1="0" x2="100" y2="184"/><line x1="200" y1="0" x2="200" y2="184"/><line x1="300" y1="0" x2="300" y2="184"/><line x1="400" y1="0" x2="400" y2="184"/>
+              </g>
+              <path d="M8 20V8h12M492 20V8h-12M8 164v12h12M492 164v12h-12" stroke="#38bdf8" stroke-width="1.5" fill="none" opacity="0.65"/>
+              <polyline points="222,70 155,40 120,40" stroke="#38bdf8" stroke-width="1.6" fill="none" opacity="0.75"/>
+              <polyline points="278,70 345,40 380,40" stroke="#c084fc" stroke-width="1.6" fill="none" opacity="0.75"/>
+              <polyline points="222,94 155,134 120,134" stroke="#10b981" stroke-width="1.6" fill="none" opacity="0.75"/>
+              <polyline points="278,94 345,134 380,134" stroke="#f59e0b" stroke-width="1.6" fill="none" opacity="0.75"/>
+              <line x1="250" y1="112" x2="250" y2="146" stroke="#7dd3fc" stroke-width="1.6" stroke-dasharray="4 3" opacity="0.8"/>
+              <g class="tron-node" onclick="setMeshFilter('all')">
+                <circle cx="250" cy="82" r="32" stroke="#38bdf8" stroke-width="1.2" stroke-dasharray="5 3" fill="rgba(56,189,248,0.06)"/>
+                <circle cx="250" cy="82" r="24" stroke="#84cc16" stroke-width="1.6" fill="rgba(2,12,8,0.92)"/>
+                <polygon points="250,67 263,90 237,90" stroke="#e0f2fe" stroke-width="1.3" fill="rgba(56,189,248,0.18)"/>
+                <text x="250" y="102" text-anchor="middle" fill="#bef264" font-family="monospace" font-size="7.5" font-weight="800">RNS CORE</text>
+              </g>
+              <g class="tron-node" onclick="setMeshFilter('spark')">
+                <rect x="16" y="18" width="104" height="44" rx="7" stroke="#38bdf8" stroke-width="1.4" fill="rgba(4,16,24,0.92)"/>
+                <rect x="24" y="29" width="16" height="16" rx="3" stroke="#38bdf8" stroke-width="1.3" fill="rgba(56,189,248,0.16)"/>
+                <circle cx="32" cy="37" r="3" fill="#bef264"/>
+                <text x="46" y="34" fill="#e0f2fe" font-family="monospace" font-size="9" font-weight="800">SPARKS</text>
+                <text x="46" y="45" fill="#7dd3fc" font-family="monospace" font-size="7.5">ESP32 / LoRa</text>
+                <text id="svg-cnt-sparks" x="112" y="35" text-anchor="end" fill="#38bdf8" font-family="monospace" font-size="11" font-weight="800">0</text>
+              </g>
+              <g class="tron-node" onclick="setMeshFilter('ai')">
+                <rect x="380" y="18" width="104" height="44" rx="7" stroke="#c084fc" stroke-width="1.4" fill="rgba(16,8,28,0.92)"/>
+                <polygon points="396,27 404,32 404,42 396,47 388,42 388,32" stroke="#c084fc" stroke-width="1.3" fill="rgba(168,85,247,0.2)"/>
+                <circle cx="396" cy="37" r="2.5" fill="#bef264"/>
+                <text x="410" y="34" fill="#f3e8ff" font-family="monospace" font-size="9" font-weight="800">AI BRAIN</text>
+                <text x="410" y="45" fill="#d8b4fc" font-family="monospace" font-size="7.5">40 TOPS NPU</text>
+                <text id="svg-cnt-ai" x="476" y="35" text-anchor="end" fill="#c084fc" font-family="monospace" font-size="11" font-weight="800">0</text>
+              </g>
+              <g class="tron-node" onclick="setMeshFilter('site')">
+                <rect x="16" y="112" width="104" height="44" rx="7" stroke="#10b981" stroke-width="1.4" fill="rgba(4,20,14,0.92)"/>
+                <circle cx="32" cy="134" r="8" stroke="#10b981" stroke-width="1.3" fill="rgba(16,185,129,0.16)"/>
+                <ellipse cx="32" cy="134" rx="3.5" ry="8" stroke="#6ee7b7" stroke-width="1" fill="none"/>
+                <text x="46" y="130" fill="#ecfdf5" font-family="monospace" font-size="9" font-weight="800">SITES</text>
+                <text x="46" y="141" fill="#6ee7b7" font-family="monospace" font-size="7.5">0-Port Web</text>
+                <text id="svg-cnt-web" x="112" y="131" text-anchor="end" fill="#10b981" font-family="monospace" font-size="11" font-weight="800">0</text>
+              </g>
+              <g class="tron-node" onclick="setMeshFilter('app')">
+                <rect x="380" y="112" width="104" height="44" rx="7" stroke="#f59e0b" stroke-width="1.4" fill="rgba(22,14,4,0.92)"/>
+                <rect x="389" y="126" width="6" height="6" rx="1" fill="#fcd34d"/>
+                <rect x="397" y="126" width="6" height="6" rx="1" fill="#fcd34d"/>
+                <rect x="389" y="134" width="6" height="6" rx="1" fill="#fcd34d"/>
+                <rect x="397" y="134" width="6" height="6" rx="1" fill="#38bdf8"/>
+                <text x="410" y="130" fill="#fef3c7" font-family="monospace" font-size="9" font-weight="800">APPS</text>
+                <text x="410" y="141" fill="#fcd34d" font-family="monospace" font-size="7.5">Forge/Huginn</text>
+                <text id="svg-cnt-apps" x="476" y="131" text-anchor="end" fill="#f59e0b" font-family="monospace" font-size="11" font-weight="800">0</text>
+              </g>
+              <g class="tron-node" onclick="setMeshFilter('asgaard')">
+                <rect x="176" y="144" width="148" height="32" rx="7" stroke="#7dd3fc" stroke-width="1.4" fill="rgba(4,16,26,0.94)"/>
+                <rect x="186" y="152" width="16" height="11" rx="2" stroke="#7dd3fc" stroke-width="1.2" fill="rgba(125,211,252,0.14)"/>
+                <text x="208" y="159" fill="#e0f2fe" font-family="monospace" font-size="8.5" font-weight="800">ASGAARD &amp; NODES</text>
+                <text x="208" y="169" fill="#7dd3fc" font-family="monospace" font-size="7">Hosts / Relays</text>
+                <text id="svg-cnt-comp" x="315" y="163" text-anchor="end" fill="#bae6fd" font-family="monospace" font-size="11" font-weight="800">0</text>
+              </g>
+            </svg>
+          </div>
+          <div class="hud-grid">
+            <div class="hud-tile active" id="tile-all" onclick="setMeshFilter('all')" style="border-color:rgba(132,204,22,0.45);">
+              <div class="hud-lbl mono" style="color:#bef264;">ALL NODES</div>
+              <div class="hud-cnt mono" id="hud-count-all" style="color:#bef264;">0</div>
+            </div>
+            <div class="hud-tile" id="tile-spark" onclick="setMeshFilter('spark')" style="border-color:rgba(56,189,248,0.38);">
+              <div class="hud-lbl mono">SPARKS</div>
+              <div class="hud-cnt mono" id="hud-count-sparks" style="color:#38bdf8;">0</div>
+            </div>
+            <div class="hud-tile" id="tile-ai" onclick="setMeshFilter('ai')" style="border-color:rgba(168,85,247,0.42);">
+              <div class="hud-lbl mono">AI BRAIN</div>
+              <div class="hud-cnt mono" id="hud-count-ai" style="color:#d8b4fe;">0</div>
+            </div>
+            <div class="hud-tile" id="tile-site" onclick="setMeshFilter('site')" style="border-color:rgba(16,185,129,0.42);">
+              <div class="hud-lbl mono">SITES</div>
+              <div class="hud-cnt mono" id="hud-count-web" style="color:#6ee7b7;">0</div>
+            </div>
+            <div class="hud-tile" id="tile-app" onclick="setMeshFilter('app')" style="border-color:rgba(245,158,11,0.42);">
+              <div class="hud-lbl mono">APPS/ASG</div>
+              <div class="hud-cnt mono" id="hud-count-apps" style="color:#fcd34d;">0</div>
+            </div>
+          </div>
+        </div>
+
+        <div id="peers-list" style="display:flex; flex-direction:column; gap:10px;"></div>
+
+        <div class="peer-card" style="border-color:rgba(56,189,248,0.36);">
+          <div class="mono" style="font-size:11px;font-weight:800;color:#38bdf8;">🔌 LOCAL LAN ESP32-S3 HARDWARE (UDP 14299)</div>
+          <div id="lan-esp32-list" class="mono" style="font-size:11px;color:var(--muted);">Listening passively for SINDRI / BifrostNode.h beacons on LAN...</div>
+        </div>
+
+        <details class="peer-card" style="border-color:rgba(245,158,11,0.28);">
+          <summary class="mono" style="font-size:11px;font-weight:800;color:var(--amber);cursor:pointer;">⚡ Developer Tool: Raw JSON-over-Reticulum Probe</summary>
+          <div class="probe-box" style="border-top:none;padding-top:10px;">
+            <input id="dpp-target" class="mono" value="7b940270ec9ce7685a533112fd603723" placeholder="128-bit destination hash" />
+            <input id="dpp-path" class="mono" value="/dpp/drone-01" placeholder="Path (e.g. /dpp/drone-01)" />
+            <button type="button" class="btn-sm amber mono" onclick="probeJson()">FETCH PURE JSON</button>
+            <pre class="probe-out mono" id="dpp-out">Ready.</pre>
+          </div>
+        </details>
+      </div>
+
+      <!-- TAB 3: SECURITY, LOCKS & BUILD -->
+      <div class="insp-pane" id="insp-pane-security">
+        <div class="peer-card" style="border-color:rgba(16,185,129,0.42);">
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;">
+            <div class="mono" style="font-size:11px;font-weight:800;color:#6ee7b7;">🛡️ ZERO-PORT ISOLATION</div>
+            <span class="status-chip online mono" style="padding:3px 9px;font-size:10px;">0 HTTP PORTS · 0 DNS</span>
+          </div>
+          <div style="font-size:12px;color:#cfe4d7;line-height:1.5;">
+            All traffic runs in-process over <strong>512-bit Curve25519</strong> (ephemeral X25519 ECDH + Ed25519 identity) with <strong>AES-256-CBC + HMAC-SHA256</strong>. Standard <code>http://</code> and <code>https://</code> egress is blocked.
+          </div>
+        </div>
+
+        <div class="peer-card" style="border-color:rgba(245,158,11,0.38);">
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;">
+            <div class="mono" style="font-size:11px;font-weight:800;color:#fcd34d;">🔐 LOCK 1 · NETWORK KEY (IFAC)</div>
+            <span class="status-chip waiting mono" id="ifac-chip" style="padding:3px 9px;font-size:10px;">IFAC: OFF</span>
+          </div>
+          <div style="font-size:12px;color:var(--muted);line-height:1.45;">
+            Optional shared network key that masks Reticulum packets on shared relays. Both your browser and your vaults must use the same IFAC setting.
+          </div>
+        </div>
+
+        <div class="peer-card" style="border-color:rgba(56,189,248,0.42);">
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;">
+            <div class="mono" style="font-size:11px;font-weight:800;color:#bae6fd;">🔑 LOCK 2 · THIS DEVICE'S ACCESS ID</div>
+            <button type="button" class="btn-sm holo mono" id="sec-copy-cid-btn" onclick="copyMyClientId()">📋 COPY ID</button>
+          </div>
+          <input id="sec-client-id" class="hash-box mono" readonly value="loading..." onclick="this.select(); copyMyClientId();" style="width:100%;cursor:pointer;outline:none;" />
+          <div style="font-size:12px;color:var(--muted);line-height:1.45;">
+            Your persistent Ed25519 hardware badge. Give this 32-hex ID to a vault operator once to whitelist this computer in <code>allowed_clients.txt</code>.
+          </div>
+        </div>
+
+        <div class="peer-card" style="border-color:rgba(167,139,250,0.35);">
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;">
+            <div>
+              <div class="mono" style="font-size:11px;font-weight:800;color:#ddd6fe;">🧠 AI REASONING TRACE</div>
+              <div style="font-size:11.5px;color:var(--muted);margin-top:2px;">Show step-by-step thinking tokens from Ventuno Q / MIMIR models.</div>
+            </div>
+            <button type="button" class="top-btn mono" id="think-toggle" onclick="toggleThinking()">🧠 THINK: OFF</button>
+          </div>
+        </div>
+
+        <div class="peer-card" style="border-color:rgba(132,204,22,0.34);">
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;">
+            <div class="mono" style="font-size:11px;font-weight:800;color:#bef264;">🔑 LOCAL AI API KEY</div>
+            <span class="status-chip waiting mono" id="llm-key-chip" style="padding:3px 9px;font-size:10px;">NOT SET</span>
+          </div>
+          <div style="font-size:11.5px;color:var(--muted);">Saved locally with <code>chmod 600</code> in <code>~/.config/bifrost/llm_api_key</code> and applied immediately (no restart).</div>
+          <form onsubmit="event.preventDefault(); saveLlmKeyFromSecurity();" style="display:flex;gap:6px;">
+            <input id="sec-llm-key-input" type="password" class="mono" placeholder="Paste Ventuno Q / MIMIR API key..." style="flex:1;background:rgba(2,8,5,0.92);border:1px solid var(--border);color:#fff;border-radius:8px;padding:7px 9px;font-size:11px;outline:none;" />
+            <button type="submit" class="btn-sm mono">💾 SAVE</button>
+          </form>
+          <div id="sec-llm-key-msg" class="mono" style="font-size:10.5px;color:var(--muted);"></div>
+        </div>
+
+        <div class="peer-card" style="border-color:rgba(148,198,168,0.22);">
+          <div class="mono" style="font-size:11px;font-weight:800;color:#bae6fd;">⚙️ BUILD &amp; RUNTIME</div>
+          <div class="hash-box mono" style="color:#94a3b8;">{{BIFROST_BUILD_TAG}}</div>
+          <div class="mono" id="sec-llm-info" style="font-size:11px;color:var(--muted);">Local AI model: —</div>
+        </div>
+      </div>
+
+      <!-- TAB 4: HOW IT WORKS (PLAIN-ENGLISH GUIDE) -->
+      <div class="insp-pane" id="insp-pane-guide">
+        <div style="font-size:12.5px;color:#cfe4d7;line-height:1.55;">
+          BIFROST is a private browser for your own servers, sensors, and local AI — with <strong>no cloud, no public IPs, and no open ports</strong>. Here is the entire system in 4 pieces:
+        </div>
+        <div class="guide-step">
+          <div class="guide-step-num mono">01 · THE BRIDGE</div>
+          <div class="guide-step-title">Relays connect you to your private mesh</div>
+          <div class="guide-step-body">A relay is simply a bridge address (like <code>192.168.0.223:14295</code> on your lab Wi-Fi, or a remote address when traveling). If your current Wi-Fi blocks that port (common on flights), BIFROST switches cleanly to Offline Mode.</div>
+        </div>
+        <div class="guide-step">
+          <div class="guide-step-num mono">02 · ZERO-IP SERVERS</div>
+          <div class="guide-step-title">Ghost Apps use cryptographic addresses, not websites</div>
+          <div class="guide-step-body">Instead of <code>.com</code> domains and open web ports, each Ghost App (Huginn, Forge, Sessrumnir, Ventuno Q AI) has a 128-bit cryptographic address (<code>bifrost://...</code>). Only devices on your mesh can find or talk to it.</div>
+        </div>
+        <div class="guide-step">
+          <div class="guide-step-num mono">03 · TWO SIMPLE LOCKS</div>
+          <div class="guide-step-title">Device ID (Lock 2) &amp; Network Key (Lock 1)</div>
+          <div class="guide-step-body">Every computer running BIFROST gets a permanent <strong>Device ID</strong> (found in <strong>Security &amp; Locks</strong> or <strong>Pair</strong>). Adding it once to your server lets this Mac in forever — no passwords to type.</div>
+        </div>
+        <div class="guide-step">
+          <div class="guide-step-num mono">04 · ALWAYS WORKS OFF-GRID</div>
+          <div class="guide-step-title">Tools that work even with zero connection</div>
+          <div class="guide-step-body">Even at 35,000 feet with no relay reachable, your <strong>USB Vault</strong> (AES-256-GCM encrypted files), <strong>Ghost Map</strong>, and <strong>QR Tags</strong> run 100% locally on your Mac.</div>
+        </div>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:4px;">
+          <button type="button" class="btn-sm holo mono" onclick="closeDrawer(); openZen();">ᛉ READ THE ZEN OF BIFROST</button>
+          <button type="button" class="btn-sm mono" onclick="closeDrawer(); openContacts();">⚡ PAIR ANOTHER DEVICE</button>
+        </div>
       </div>
     </aside>
   </div>
@@ -1346,36 +2077,70 @@ let llmHash = '7c59bece4ec5f6e0dd1a063eca029b30';
 let llmModel = 'qwen3-4b-npu';
 let savedContacts = [];
 let latestPeers = [];
+let latestSituation = null;
+let latestRelayHealth = [];
+let latestBridges = [];
+let latestBookmarks = [];
+let lastUserPrompt = '';
+let situationCompact = false;
+let activeInspectorTab = 'overview';
 let myClientId = '';
-let activeAgent = 'heimdal';
+let activeAgent = 'bifrost';
+
+function enterChatMode() {
+  const stage = document.getElementById('stage');
+  if (stage) stage.classList.add('chat-active');
+  document.body.classList.add('chat-mode');
+}
+
+function scrollChatToBottom() {
+  const thread = document.getElementById('chat-thread');
+  if (thread) {
+    requestAnimationFrame(() => {
+      thread.scrollTop = thread.scrollHeight;
+    });
+  }
+}
+
+function toggleLeftDockPin() {
+  document.body.classList.toggle('left-dock-pinned');
+  const pin = document.getElementById('ld-pin-btn');
+  if (pin) {
+    const pinned = document.body.classList.contains('left-dock-pinned');
+    pin.textContent = pinned ? '📌' : '↔';
+    pin.title = pinned ? 'Pinned open — click to auto-hide in chat' : 'Auto-hides in chat — click to pin open';
+  }
+}
 
 const GHOST_AGENTS = {
-  heimdal: {
-    id: 'heimdal',
-    callsign: 'HEIMDAL',
-    role: 'Bifrost Guardian',
-    icon: 'bifrost://home/icons/bot-heimdal.png',
+  bifrost: {
+    id: 'bifrost',
+    callsign: 'BIFROST',
+    role: 'Ghost Bridge AI',
+    desc: 'Local Zero-IP assistant for Reticulum, Meshtastic, encryption, Travel Bridges, and your whatt.io Ghost Realm (distinct from Heimdal over in Asgaard).',
+    icon: 'bifrost://home/icons/bifrost.png',
     color: '#84cc16',
-    glow: 'rgba(132, 204, 22, 0.28)',
+    glow: 'rgba(132, 204, 22, 0.34)',
     soft: 'rgba(132, 204, 22, 0.16)',
-    placeholder: 'Summon Heimdal · Guardian of the Bifrost — or enter bifrost://, ironpass://, @s3-c...',
+    placeholder: 'Ask BIFROST — or enter bifrost://, ironpass://, @s3-c, @brokk...',
     tools: [
       { id: 'mesh_peers', label: '⚡ Mesh Status' },
       { id: 'camera_snap', label: '📷 0-Port Cam Snap' },
     ],
     prompts: [
-      ['✦ Summarize live mesh', 'Summarize our live Reticulum mesh status and explain how BIFROST complements Asgaard with 0 open ports.'],
+      ['✦ Summarize live mesh', 'Summarize our live Reticulum mesh & relay status and explain how BIFROST complements Asgaard.'],
     ],
   },
   s3c: {
     id: 's3c',
     callsign: '@S3-C',
     role: 'Citadel Sentinel',
+    desc: 'Zero-IP security specialist for 0-port Linux hardening, Curve25519 links, Lock 1 IFAC masking, Lock 2 Ed25519 allowlists, and defense-in-depth.',
     icon: 'bifrost://home/icons/bot-s3c.png',
     color: '#22c55e',
-    glow: 'rgba(34, 197, 94, 0.30)',
+    glow: 'rgba(34, 197, 94, 0.34)',
     soft: 'rgba(34, 197, 94, 0.16)',
-    placeholder: 'Summon @S3-C · Citadel Zero-IP Security Sentinel (0 open ports, IFAC, Lock 2)...',
+    placeholder: 'Ask @S3-C · Citadel Zero-IP Security Sentinel (0 open ports, IFAC, Lock 2)...',
     tools: [
       { id: 'citadel_shield', label: '⚡ Shield Audit' },
       { id: 'citadel_breakout', label: '🔥 eBPF Breakout Test' },
@@ -1388,11 +2153,12 @@ const GHOST_AGENTS = {
     id: 'andvari',
     callsign: 'ANDVARI',
     role: 'IronPass Forger',
+    desc: 'Specialist for EU ESPR / CIRPASS-2 Digital Product Passports, Hybrid #ip= tags, NTAG 424 DNA hardware identity, and GS1 EPCIS 2.0 ledgers.',
     icon: 'bifrost://home/icons/bot-andvari.png',
     color: '#f59e0b',
-    glow: 'rgba(245, 158, 11, 0.30)',
+    glow: 'rgba(245, 158, 11, 0.34)',
     soft: 'rgba(245, 158, 11, 0.16)',
-    placeholder: 'Summon Andvari · IronPass EU ESPR, Hybrid #ip= & GS1 EPCIS 2.0 Ledger Forger...',
+    placeholder: 'Ask Andvari · IronPass EU ESPR, Hybrid #ip= & GS1 EPCIS 2.0 Ledger Forger...',
     tools: [
       { id: 'forge_inventory', label: '⚡ Passport Vault' },
       { id: 'forge_identity', label: '⚡ Forge Identity' },
@@ -1405,13 +2171,15 @@ const GHOST_AGENTS = {
     id: 'brokk',
     callsign: 'BROKK',
     role: 'Silicon & RF',
+    desc: 'Edge hardware & RF engineer for Ventuno Q 40 TOPS NPUs, MIMIR GPU enclaves, ESP32-S3 Sparks, Reticulum, Meshtastic, and Sub-GHz LoRa.',
     icon: 'bifrost://home/icons/bot-brokk.png',
     color: '#38bdf8',
-    glow: 'rgba(56, 189, 248, 0.30)',
+    glow: 'rgba(56, 189, 248, 0.34)',
     soft: 'rgba(56, 189, 248, 0.16)',
-    placeholder: 'Summon Brokk · Ventuno Q NPU, MIMIR GPU enclaves & Sub-GHz LoRa hardware...',
+    placeholder: 'Ask Brokk · Ventuno Q NPU, MIMIR GPU enclaves & Sub-GHz LoRa hardware...',
     tools: [
       { id: 'silicon_telemetry', label: '⚡ Silicon & Thermal' },
+      { id: 'mesh_map_mcp', label: '🗺️ RF Map (Ghost-MCP)' },
       { id: 'rns_ping', label: '⚡ RNS Link Ping' },
     ],
     prompts: [
@@ -1423,7 +2191,17 @@ const GHOST_AGENTS = {
 function renderStarterPrompts() {
   const row = document.getElementById('prompts-row');
   if (!row) return;
-  const ag = GHOST_AGENTS[activeAgent] || GHOST_AGENTS.heimdal;
+  const code = latestSituation && latestSituation.code;
+  if (code === 'relays_unreachable' || code === 'setup_needed') {
+    row.innerHTML = `
+      <button type="button" class="prompt-chip" onclick="openInspector('guide')">🧭 How BIFROST works</button>
+      <a class="prompt-chip" style="text-decoration:none;" href="bifrost://home/usb-vault">🔑 Open Offline USB Vault</a>
+      <a class="prompt-chip" style="text-decoration:none;" href="ironpass://local-demo/dpp/battery-01">📜 Try Local Sandbox DPP</a>
+      <button type="button" class="prompt-chip" onclick="openInspector('security')">🔑 Copy Device ID</button>
+    `;
+    return;
+  }
+  const ag = GHOST_AGENTS[activeAgent] || GHOST_AGENTS.bifrost;
   const toolBtns = (ag.tools || []).map(t =>
     `<button type="button" class="prompt-chip tool-chip mono" onclick="runGhostTool('${t.id}', '${ag.id}')"><span class="t-dot"></span>${escHtml(t.label)}</button>`
   ).join('');
@@ -1436,10 +2214,9 @@ function renderStarterPrompts() {
 async function runGhostTool(toolId, agentId = activeAgent) {
   if (isBusy) return;
   if (agentId && agentId !== activeAgent) selectAgent(agentId, false);
-  const ag = GHOST_AGENTS[activeAgent] || GHOST_AGENTS.heimdal;
-  const stage = document.getElementById('stage');
+  const ag = GHOST_AGENTS[activeAgent] || GHOST_AGENTS.bifrost;
   const thread = document.getElementById('chat-thread');
-  stage.classList.add('chat-active');
+  enterChatMode();
 
   isBusy = true;
   const btn = document.getElementById('omni-submit');
@@ -1449,7 +2226,7 @@ async function runGhostTool(toolId, agentId = activeAgent) {
   pending.className = 'msg assistant';
   pending.innerHTML = `<div class="bubble" style="border-color:${ag.glow};"><span class="typing mono"><img src="${ag.icon}" style="width:20px;height:20px;border-radius:50%;border:1px solid ${ag.color};" /><span class="pulse" style="background:${ag.color};"></span>${escHtml(ag.callsign)} executing Zero-IP Ghost Tool <code>${escHtml(toolId)}</code> over encrypted Reticulum...</span></div>`;
   thread.appendChild(pending);
-  window.scrollTo({ top: document.body.scrollHeight, behavior: 'smooth' });
+  scrollChatToBottom();
 
   try {
     const r = await fetch(`/api/ghost-tool?tool=${encodeURIComponent(toolId)}&_t=${Date.now()}`);
@@ -1527,7 +2304,7 @@ async function runGhostTool(toolId, agentId = activeAgent) {
     `;
     wrap.appendChild(prov);
     thread.appendChild(wrap);
-    window.scrollTo({ top: document.body.scrollHeight, behavior: 'smooth' });
+    scrollChatToBottom();
   } catch (err) {
     pending.remove();
     appendMessage('error', `Ghost Tool error: ${err}`);
@@ -1548,9 +2325,13 @@ function selectAgent(id, focusInput = true) {
     stage.style.setProperty('--agent-glow', ag.glow);
     stage.style.setProperty('--agent-soft', ag.soft);
   }
-  document.querySelectorAll('.bot-medallion').forEach(b => {
+  document.querySelectorAll('#rail-bots .rail-orb').forEach(b => {
     b.classList.toggle('active', b.getAttribute('data-agent') === id);
   });
+  const aImg = document.getElementById('active-agent-img');
+  const aLbl = document.getElementById('active-agent-lbl');
+  if (aImg) aImg.src = ag.icon;
+  if (aLbl) aLbl.textContent = ag.callsign;
   const inp = document.getElementById('omni-input');
   if (inp) {
     inp.placeholder = ag.placeholder;
@@ -1560,12 +2341,56 @@ function selectAgent(id, focusInput = true) {
   updateOmniboxMode();
 }
 
+function botHandleFor(agentId) {
+  if (agentId === 's3c') return '@s3-c';
+  if (agentId === 'andvari') return '@andvari';
+  if (agentId === 'brokk') return '@brokk';
+  return '@bifrost';
+}
+
+function tagBotInOmnibox(agentId) {
+  const inp = document.getElementById('omni-input');
+  if (!inp) return;
+  if (agentId === 'bifrost') {
+    selectAgent('bifrost', true);
+    closeFlyout();
+    return;
+  }
+  const tag = botHandleFor(agentId);
+  const val = inp.value || '';
+  const hasTag = new RegExp(`(^|\\s)${tag.replace('-', '\\-')}(\\b|\\s|$)`, 'i').test(val);
+  if (!hasTag) {
+    const start = typeof inp.selectionStart === 'number' ? inp.selectionStart : val.length;
+    const end = typeof inp.selectionEnd === 'number' ? inp.selectionEnd : val.length;
+    const before = val.slice(0, start);
+    const after = val.slice(end);
+    const leadSpace = before.length > 0 && !/\s$/.test(before) ? ' ' : '';
+    const trailSpace = after.length > 0 && !/^\s/.test(after) ? ' ' : ' ';
+    const insert = `${leadSpace}${tag}${trailSpace}`;
+    inp.value = before + insert + after;
+    const caret = before.length + insert.length;
+    inp.focus();
+    try { inp.setSelectionRange(caret, caret); } catch (_) {}
+  } else {
+    inp.focus();
+  }
+  // Keep BIFROST as coordinator so tagging 1 or multiple bots directs them cleanly via Ghost-MCP
+  if (activeAgent !== 'bifrost') {
+    selectAgent('bifrost', false);
+  }
+  updateOmniboxMode();
+  closeFlyout();
+}
+
 function detectMentionAgent(raw) {
   const v = (raw || '').trim().toLowerCase();
-  if (v.startsWith('@s3-c') || v.startsWith('@s3c')) return 's3c';
-  if (v.startsWith('@andvari')) return 'andvari';
-  if (v.startsWith('@brokk')) return 'brokk';
-  if (v.startsWith('@heimdal')) return 'heimdal';
+  // Only auto-switch when user explicitly starts a single-bot command and no other bots are mentioned
+  const mentions = [];
+  if (/(^|\s)@s3-?c(\b|$)/.test(v)) mentions.push('s3c');
+  if (/(^|\s)@andvari(\b|$)/.test(v)) mentions.push('andvari');
+  if (/(^|\s)@brokk(\b|$)/.test(v)) mentions.push('brokk');
+  if (mentions.length > 1) return 'bifrost';
+  if (v.startsWith('@bifrost') || v.startsWith('@heimdal')) return 'bifrost';
   return null;
 }
 
@@ -1613,13 +2438,17 @@ async function copyTextSafe(text) {
 async function copyMyClientId() {
   if (!myClientId) return;
   const el = document.getElementById('my-client-id');
-  if (el && el.select) { el.focus(); el.select(); }
+  const secEl = document.getElementById('sec-client-id');
+  if (el && el.select && document.getElementById('contacts-backdrop').classList.contains('open')) { el.focus(); el.select(); }
+  else if (secEl && secEl.select) { secEl.focus(); secEl.select(); }
   const ok = await copyTextSafe(myClientId);
-  const btn = document.getElementById('copy-cid-btn');
-  if (btn) {
-    btn.textContent = ok ? '✓ COPIED!' : '📋 SELECTED (Ctrl/Cmd+C)';
-    setTimeout(() => { btn.textContent = '📋 COPY ID'; }, 2000);
-  }
+  ['copy-cid-btn', 'sec-copy-cid-btn'].forEach(id => {
+    const btn = document.getElementById(id);
+    if (btn) {
+      btn.textContent = ok ? '✓ COPIED!' : '📋 SELECTED';
+      setTimeout(() => { btn.textContent = '📋 COPY ID'; }, 2000);
+    }
+  });
   const m = document.getElementById('cb-msg');
   if (m) {
     m.style.color = 'var(--lime)';
@@ -1677,7 +2506,7 @@ function updateOmniboxMode() {
   if (mentioned && mentioned !== activeAgent) {
     selectAgent(mentioned, false);
   }
-  const ag = GHOST_AGENTS[activeAgent] || GHOST_AGENTS.heimdal;
+  const ag = GHOST_AGENTS[activeAgent] || GHOST_AGENTS.bifrost;
   const detected = detectGhostUri(input.value);
   const isPair = Boolean(detected && /^bifrost-pair:\/\//i.test(detected));
   const isCard = Boolean(detected && /^bifrost-card:\/\//i.test(detected));
@@ -1736,9 +2565,8 @@ function renderMarkdownLite(text) {
 }
 
 function appendMessage(role, content, meta = null) {
-  const stage = document.getElementById('stage');
   const thread = document.getElementById('chat-thread');
-  stage.classList.add('chat-active');
+  enterChatMode();
 
   const wrap = document.createElement('div');
   wrap.className = `msg ${role}`;
@@ -1747,7 +2575,7 @@ function appendMessage(role, content, meta = null) {
   bubble.className = 'bubble';
 
   if (role === 'assistant') {
-    const ag = GHOST_AGENTS[(meta && meta.agent) || activeAgent] || GHOST_AGENTS.heimdal;
+    const ag = GHOST_AGENTS[(meta && meta.agent) || activeAgent] || GHOST_AGENTS.bifrost;
     bubble.style.borderColor = ag.glow;
     bubble.innerHTML += `
       <div class="msg-agent-head">
@@ -1769,8 +2597,15 @@ function appendMessage(role, content, meta = null) {
     const shortHash = (meta.dest_hash || llmHash).slice(0, 8) + '…' + (meta.dest_hash || llmHash).slice(-4);
     const tps = meta.tok_per_sec ? `<span>${meta.tok_per_sec} tok/s</span>` : '';
     const sec = meta.latency_ms ? `<span>${(meta.latency_ms / 1000).toFixed(2)}s</span>` : '';
+    const delNames = Array.isArray(meta.delegated) && meta.delegated.length
+      ? meta.delegated.map(id => (GHOST_AGENTS[id] ? GHOST_AGENTS[id].callsign : id.toUpperCase())).join(' · ')
+      : '';
+    const delChip = delNames
+      ? `<span style="color:#7dd3fc;border-color:rgba(56,189,248,0.42);background:rgba(56,189,248,0.10);">⚡ Ghost-MCP Team: ${escHtml(delNames)}</span>`
+      : '';
     prov.innerHTML = `
       <span class="hi">⚡ ${escHtml(meta.model || llmModel)} · Ventuno Q 40 TOPS NPU</span>
+      ${delChip}
       ${tps}
       ${sec}
       <span>${meta.wire_bytes || 0} B encrypted · ${meta.chunks_cht2 || 0} CHT2</span>
@@ -1781,14 +2616,114 @@ function appendMessage(role, content, meta = null) {
   }
 
   thread.appendChild(wrap);
-  window.scrollTo({ top: document.body.scrollHeight, behavior: 'smooth' });
+  scrollChatToBottom();
   return wrap;
 }
 
+function appendGuidanceReply(d) {
+  const thread = document.getElementById('chat-thread');
+  enterChatMode();
+
+  const ag = GHOST_AGENTS[activeAgent] || GHOST_AGENTS.bifrost;
+  const reason = (d && d.reason) || (latestSituation && latestSituation.code) || 'mesh_no_ai';
+  const rHealth = (d && Array.isArray(d.relay_health) && d.relay_health.length) ? d.relay_health : (latestRelayHealth || []);
+
+  let headline = 'Local Sovereign AI is currently unreachable';
+  let bodyHtml = escHtml((d && d.error) || 'No local Sovereign AI peer is online on your mesh right now.');
+  let actionsHtml = '';
+
+  if (reason === 'ai_auth_required') {
+    const keyInputId = 'chat-llm-key-' + Date.now();
+    const keyMsgId = 'chat-llm-msg-' + Date.now();
+    headline = 'Your Local AI is online — enter its API Key to chat';
+    bodyHtml = `Your message reached <strong>${escHtml(llmModel)}</strong> over encrypted Reticulum, and the server asked for its Bearer API key. Paste it once below — it is saved safely to <code>~/.config/bifrost/llm_api_key</code> (<code>chmod 600</code>) and applied immediately with no restart.`;
+    actionsHtml = `
+      <form onsubmit="event.preventDefault(); saveLlmKeyFromChat('${keyInputId}', '${keyMsgId}');" style="display:flex;gap:8px;width:100%;flex-wrap:wrap;align-items:center;">
+        <input id="${keyInputId}" type="password" class="mono" placeholder="Paste your local AI API key..." style="flex:1;min-width:220px;background:rgba(2,8,5,0.92);border:1px solid rgba(132,204,22,0.45);color:#fff;border-radius:999px;padding:8px 14px;font-size:12px;outline:none;" />
+        <button type="submit" class="sit-btn primary">🔑 Save Key &amp; Retry</button>
+      </form>
+      <div id="${keyMsgId}" class="mono" style="width:100%;font-size:11px;color:var(--muted);"></div>
+    `;
+  } else if (reason === 'setup_needed') {
+    headline = 'Connect a Relay first to reach your local AI';
+    bodyHtml = 'This Mac has no Reticulum relays saved yet. Pair it with an existing BIFROST device (1-QR setup) or add your relay address in Deep View.';
+    actionsHtml = `
+      <button type="button" class="sit-btn primary" onclick="openContacts()">⚡ Pair with QR / Link</button>
+      <button type="button" class="sit-btn holo" onclick="focusAddRelay()">＋ Add Relay</button>
+      <button type="button" class="sit-btn" onclick="openInspector('guide')">🧭 How BIFROST Works</button>
+    `;
+  } else if (reason === 'relays_unreachable') {
+    const standbyBridge = (latestBridges || []).find(b => b.state !== 'connected' && b.state !== 'connected_external');
+    headline = "I can't reach your Ventuno Q / MIMIR AI from this network";
+    bodyHtml = "None of your saved Reticulum relays responded — in-flight, hotel, or restricted Wi-Fi often blocks relay ports (like <code>14290</code>), and local lab relays only work on your lab Wi-Fi. Use your <strong>Port-443 Travel Bridge</strong> or offline tools below.";
+    actionsHtml = `
+      ${standbyBridge
+        ? `<button type="button" class="sit-btn primary" onclick="startTravelBridge('${escHtml(standbyBridge.id)}')">✈️ Connect ${escHtml(standbyBridge.label)}</button>`
+        : `<button type="button" class="sit-btn primary" onclick="focusAddBridge()">✈️ Set Up Travel Bridge (443)</button>`}
+      <button type="button" class="sit-btn holo" onclick="reprobeRelays()">↻ Re-test Relays</button>
+      <a class="sit-btn amber" href="bifrost://home/usb-vault">🔑 Open Offline USB Vault</a>
+    `;
+  } else if (reason === 'relay_listening') {
+    headline = 'Relay is connected — waiting for your AI node to announce';
+    bodyHtml = 'Your Reticulum relay responded, but no Ghost nodes have announced yet. Wait ~5–10 seconds and try again, or inspect your Lock 1 (IFAC) / Lock 2 (Device ID) settings.';
+    actionsHtml = `
+      <button type="button" class="sit-btn primary" onclick="reprobeRelays()">↻ Re-check Mesh</button>
+      <button type="button" class="sit-btn holo" onclick="openInspector('security')">🔐 Check Security &amp; Locks</button>
+      <button type="button" class="sit-btn" onclick="openInspector('nodes')">📡 Inspect Nodes</button>
+    `;
+  } else {
+    headline = 'Your Mesh is online, but no local AI peer is active';
+    bodyHtml = 'Your Ghost Apps in the dock below are reachable over Reticulum, but no local AI server (Ventuno Q NPU or MIMIR) is currently announcing on this mesh.';
+    actionsHtml = `
+      <button type="button" class="sit-btn primary" onclick="openInspector('nodes')">📡 Browse Live Nodes</button>
+      <button type="button" class="sit-btn holo" onclick="openInspector('overview')">🧭 Open Deep View</button>
+    `;
+  }
+
+  let relayRowsHtml = '';
+  if (rHealth.length && (reason === 'relays_unreachable' || reason === 'relay_listening')) {
+    relayRowsHtml = `<div class="sit-relays" style="margin:10px 0;">` + rHealth.map(rh => `
+      <div class="sit-relay-row">
+        <span class="sit-relay-left mono">
+          <span class="sit-dot ${rh.reachable ? 'ok' : 'fail'}"></span>
+          <span>${escHtml(rh.addr)}</span>
+          <span class="sit-scope">${rh.scope === 'lan' ? 'LOCAL LAN' : 'REMOTE'}</span>
+        </span>
+        <span class="sit-relay-reason">${escHtml(rh.detail || rh.status)}</span>
+      </div>
+    `).join('') + `</div>`;
+  }
+
+  const techNote = (d && d.technical) || (d && d.error) || '';
+  const techBlock = techNote
+    ? `<details class="guide-tech-details mono"><summary>Technical Details</summary><div style="margin-top:6px;line-height:1.5;">${escHtml(techNote)}</div></details>`
+    : '';
+
+  const wrap = document.createElement('div');
+  wrap.className = 'msg assistant guide';
+  wrap.innerHTML = `
+    <div class="bubble">
+      <div class="msg-agent-head">
+        <img src="${ag.icon}" alt="${escHtml(ag.callsign)}" style="border-color:${ag.color};" />
+        <span class="msg-agent-callsign mono" style="color:${ag.color};">${escHtml(ag.callsign)}</span>
+        <span class="mono" style="font-size:10px;color:var(--muted);">· Situation Guide</span>
+        <span class="msg-agent-tag mono" style="border-color:rgba(245,158,11,0.42);color:#fde68a;background:rgba(245,158,11,0.12);">LOCAL DIAGNOSTIC</span>
+      </div>
+      <div style="font-size:15px;font-weight:800;color:#fff;margin-bottom:6px;">${escHtml(headline)}</div>
+      <p style="font-size:13.5px;color:#cfe4d7;line-height:1.55;">${bodyHtml}</p>
+      ${relayRowsHtml}
+      <div class="sit-actions" style="margin-top:10px;">${actionsHtml}</div>
+      ${techBlock}
+    </div>
+  `;
+  thread.appendChild(wrap);
+  scrollChatToBottom();
+}
 function resetChat() {
   conversation.length = 0;
   document.getElementById('chat-thread').innerHTML = '';
   document.getElementById('stage').classList.remove('chat-active');
+  document.body.classList.remove('chat-mode');
   const input = document.getElementById('omni-input');
   input.value = '';
   updateOmniboxMode();
@@ -1834,6 +2769,7 @@ async function handleOmnibox(e) {
   }
 
   // Otherwise: talk to our Sovereign AI LLM on Ventuno Q over Reticulum
+  lastUserPrompt = raw;
   input.value = '';
   updateOmniboxMode();
   appendMessage('user', raw);
@@ -1844,16 +2780,15 @@ async function handleOmnibox(e) {
   btn.disabled = true;
   btn.textContent = 'NPU...';
 
-  const stage = document.getElementById('stage');
   const thread = document.getElementById('chat-thread');
-  stage.classList.add('chat-active');
+  enterChatMode();
 
-  const ag = GHOST_AGENTS[activeAgent] || GHOST_AGENTS.heimdal;
+  const ag = GHOST_AGENTS[activeAgent] || GHOST_AGENTS.bifrost;
   const pending = document.createElement('div');
   pending.className = 'msg assistant';
-  pending.innerHTML = `<div class="bubble" style="border-color:${ag.glow};"><span class="typing mono"><img src="${ag.icon}" style="width:20px;height:20px;border-radius:50%;border:1px solid ${ag.color};" /><span class="pulse" style="background:${ag.color};"></span>Summoning ${escHtml(ag.callsign)} over encrypted Reticulum → Ventuno Q 40 TOPS NPU (${escHtml(llmModel)})...</span></div>`;
+  pending.innerHTML = `<div class="bubble" style="border-color:${ag.glow};"><span class="typing mono"><img src="${ag.icon}" style="width:20px;height:20px;border-radius:50%;border:1px solid ${ag.color};" /><span class="pulse" style="background:${ag.color};"></span>Contacting ${escHtml(ag.callsign)} over encrypted Reticulum → Ventuno Q 40 TOPS NPU (${escHtml(llmModel)})...</span></div>`;
   thread.appendChild(pending);
-  window.scrollTo({ top: document.body.scrollHeight, behavior: 'smooth' });
+  scrollChatToBottom();
 
   try {
     const bodyStr = JSON.stringify({
@@ -1873,7 +2808,11 @@ async function handleOmnibox(e) {
     const d = await r.json();
     pending.remove();
     if (!d.ok) {
-      appendMessage('error', d.error || 'Unknown error from Ventuno Q NPU.');
+      if (d.reason || (d.error && d.error.includes('Sovereign AI'))) {
+        appendGuidanceReply(d);
+      } else {
+        appendMessage('error', d.error || 'Unknown error from local AI peer.');
+      }
     } else {
       conversation.push({ role: 'assistant', content: d.reply || '' });
       appendMessage('assistant', d.reply || '(empty response)', d);
@@ -1987,8 +2926,10 @@ async function refreshUsbVault() {
     const ubox = document.getElementById('usb-unlock-box');
     const abox = document.getElementById('usb-active-box');
     const dcard = document.getElementById('usb-drive-card');
+    const ovUsb = document.getElementById('ov-usb');
     if (d.unlocked) {
-      if (btn) { btn.textContent = `🟢 ${d.label || 'KEY'} · ${d.role_id || 'UNLOCKED'}`; btn.style.borderColor = '#10b981'; btn.style.color = '#6ee7b7'; }
+      if (btn) { btn.style.display = 'inline-flex'; btn.textContent = `🟢 ${d.label || 'USB Key'} · Unlocked`; btn.style.borderColor = '#10b981'; btn.style.color = '#6ee7b7'; }
+      if (ovUsb) { ovUsb.textContent = `${d.label || 'Unlocked'} (${(d.files || []).length} files)`; ovUsb.style.color = '#6ee7b7'; }
       if (ubox) ubox.style.display = 'none';
       if (abox) abox.style.display = 'flex';
       if (dcard) dcard.style.display = 'flex';
@@ -2003,7 +2944,20 @@ async function refreshUsbVault() {
       window.__usbFiles = d.files || [];
       renderUsbFiles();
     } else {
-      if (btn) { btn.textContent = devs.length ? `🔑 USB KEY (${devs.length})` : '🔑 USB KEY'; btn.style.borderColor = 'rgba(245,158,11,0.55)'; btn.style.color = '#fcd34d'; }
+      if (btn) {
+        if (devs.length) {
+          btn.style.display = 'inline-flex';
+          btn.textContent = `🔑 USB Key (${devs.length})`;
+          btn.style.borderColor = 'rgba(245,158,11,0.55)';
+          btn.style.color = '#fcd34d';
+        } else {
+          btn.style.display = 'none';
+        }
+      }
+      if (ovUsb) {
+        ovUsb.textContent = devs.length ? `${devs.length} detected (locked)` : 'Not inserted';
+        ovUsb.style.color = devs.length ? '#fcd34d' : '#94a3b8';
+      }
       if (ubox) ubox.style.display = 'flex';
       if (abox) abox.style.display = 'none';
       if (dcard) dcard.style.display = 'none';
@@ -2130,13 +3084,675 @@ async function pullSessFile(url, name, folder) {
   refreshUsbVault();
 }
 
-function openDrawer() {
+function switchInspectorTab(tab) {
+  activeInspectorTab = tab || 'overview';
+  document.querySelectorAll('.insp-tab').forEach(b => {
+    b.classList.toggle('active', b.getAttribute('data-tab') === activeInspectorTab);
+  });
+  document.querySelectorAll('.insp-pane').forEach(p => {
+    p.classList.toggle('active', p.id === 'insp-pane-' + activeInspectorTab);
+  });
+}
+
+function openInspector(tab = 'overview') {
+  switchInspectorTab(tab);
   document.getElementById('drawer-backdrop').classList.add('open');
   refreshPeers();
+}
+
+function focusAddRelay() {
+  openInspector('overview');
+  setTimeout(() => {
+    const inp = document.getElementById('relay-addr-input');
+    if (inp) inp.focus();
+  }, 80);
+}
+
+function focusAddBridge() {
+  openInspector('overview');
+  const det = document.getElementById('add-bridge-details');
+  if (det) det.open = true;
+  setTimeout(() => {
+    const inp = document.getElementById('br-target');
+    if (inp) { inp.scrollIntoView({ behavior: 'smooth', block: 'center' }); inp.focus(); }
+  }, 80);
+}
+
+function updateBridgeTargetPlaceholder() {
+  const kind = ((document.getElementById('br-kind') || {}).value || 'ssh');
+  const inp = document.getElementById('br-target');
+  if (inp) {
+    inp.placeholder = kind === 'cloudflared'
+      ? 'Cloudflare TCP hostname (e.g. relay.example.org)'
+      : 'SSH host alias from ~/.ssh/config (e.g. my-relay-host)';
+  }
+}
+
+async function saveTravelBridge() {
+  const kind = ((document.getElementById('br-kind') || {}).value || 'ssh');
+  const label = ((document.getElementById('br-label') || {}).value || '').trim();
+  const target = ((document.getElementById('br-target') || {}).value || '').trim();
+  const port = ((document.getElementById('br-port') || {}).value || '14295').trim();
+  const autoConnect = Boolean((document.getElementById('br-auto') || {}).checked);
+  const msg = document.getElementById('br-msg');
+  if (!target) {
+    if (msg) { msg.style.color = 'var(--danger)'; msg.textContent = 'Enter a host alias or Cloudflare hostname.'; }
+    return;
+  }
+  if (msg) { msg.style.color = 'var(--muted)'; msg.textContent = 'Saving Travel Bridge...'; }
+  try {
+    const params = new URLSearchParams({
+      kind,
+      label: label || `${target} (Port 443)`,
+      target,
+      local_port: port,
+      remote_port: port,
+      auto_connect: autoConnect ? '1' : '0',
+      _t: String(Date.now()),
+    });
+    const r = await fetch(`/api/bridges/save?${params.toString()}`);
+    const d = await r.json();
+    if (!d.ok) {
+      if (msg) { msg.style.color = 'var(--danger)'; msg.textContent = d.error || 'Could not save bridge.'; }
+      return;
+    }
+    const savedList = d.bridges || [];
+    const created = savedList.find(b => b.target === target && String(b.local_port) === String(port)) || savedList[savedList.length - 1];
+    if (document.getElementById('br-label')) document.getElementById('br-label').value = '';
+    if (document.getElementById('br-target')) document.getElementById('br-target').value = '';
+    if (msg) { msg.style.color = 'var(--lime)'; msg.textContent = 'Saved! Opening Port 443 Travel Bridge...'; }
+    if (created) {
+      await startTravelBridge(created.id);
+    } else {
+      refreshPeers();
+    }
+  } catch (e) {
+    if (msg) { msg.style.color = 'var(--danger)'; msg.textContent = `Bridge save error: ${e}`; }
+  }
+}
+
+async function startTravelBridge(id) {
+  const msg = document.getElementById('br-msg');
+  const sitBtn = document.getElementById('sit-bridge-btn');
+  if (sitBtn) { sitBtn.disabled = true; sitBtn.textContent = '✈️ Connecting over Port 443...'; }
+  if (msg) { msg.style.color = '#7dd3fc'; msg.textContent = 'Opening encrypted Port 443 Travel Bridge...'; }
+  try {
+    const r = await fetch(`/api/bridges/start?id=${encodeURIComponent(id)}&_t=${Date.now()}`);
+    const d = await r.json();
+    if (!d.ok) {
+      if (msg) { msg.style.color = 'var(--danger)'; msg.textContent = d.error || 'Could not connect Travel Bridge.'; }
+    } else if (msg) {
+      msg.style.color = 'var(--lime)';
+      msg.textContent = `✓ Connected via ${d.bridge ? d.bridge.local_addr : 'Port 443'} — discovering mesh nodes...`;
+    }
+  } catch (e) {
+    if (msg) { msg.style.color = 'var(--danger)'; msg.textContent = `Bridge error: ${e}`; }
+  } finally {
+    await refreshPeers();
+    setTimeout(refreshPeers, 1800);
+  }
+}
+
+async function stopTravelBridge(id) {
+  try {
+    await fetch(`/api/bridges/stop?id=${encodeURIComponent(id)}&_t=${Date.now()}`);
+  } catch (_) {}
+  refreshPeers();
+}
+
+async function deleteTravelBridge(id) {
+  try {
+    await fetch(`/api/bridges/delete?id=${encodeURIComponent(id)}&_t=${Date.now()}`);
+  } catch (_) {}
+  refreshPeers();
+}
+
+async function saveLlmKeyValue(rawKey) {
+  const key = (rawKey || '').trim();
+  if (!key) return { ok: false, error: 'Paste your API key first.' };
+  const r = await fetch('/api/llm-key/save', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ key }),
+  });
+  return await r.json();
+}
+
+async function saveLlmKeyFromSecurity() {
+  const inp = document.getElementById('sec-llm-key-input');
+  const msg = document.getElementById('sec-llm-key-msg');
+  if (!inp) return;
+  if (msg) { msg.style.color = 'var(--muted)'; msg.textContent = 'Saving key (chmod 600)...'; }
+  try {
+    const d = await saveLlmKeyValue(inp.value);
+    if (!d.ok) {
+      if (msg) { msg.style.color = 'var(--danger)'; msg.textContent = d.error || 'Save failed.'; }
+      return;
+    }
+    inp.value = '';
+    if (msg) { msg.style.color = 'var(--lime)'; msg.textContent = '✓ Saved & active immediately (no restart needed).'; }
+    refreshPeers();
+  } catch (e) {
+    if (msg) { msg.style.color = 'var(--danger)'; msg.textContent = `Error: ${e}`; }
+  }
+}
+
+async function saveLlmKeyFromChat(inputId, msgId) {
+  const inp = document.getElementById(inputId);
+  const msg = document.getElementById(msgId);
+  if (!inp) return;
+  if (msg) { msg.style.color = '#7dd3fc'; msg.textContent = 'Saving key to ~/.config/bifrost/llm_api_key...'; }
+  try {
+    const d = await saveLlmKeyValue(inp.value);
+    if (!d.ok) {
+      if (msg) { msg.style.color = 'var(--danger)'; msg.textContent = d.error || 'Could not save key.'; }
+      return;
+    }
+    inp.value = '';
+    if (msg) { msg.style.color = 'var(--lime)'; msg.textContent = '✓ Key saved & hot-loaded! Retrying your message...'; }
+    refreshPeers();
+    if (lastUserPrompt) {
+      setTimeout(() => askPreset(lastUserPrompt), 250);
+    }
+  } catch (e) {
+    if (msg) { msg.style.color = 'var(--danger)'; msg.textContent = `Error: ${e}`; }
+  }
+}
+
+function renderBridgesList(bridges) {
+  const el = document.getElementById('bridges-list');
+  if (!el) return;
+  if (!Array.isArray(bridges) || !bridges.length) {
+    el.innerHTML = '<div class="mono" style="font-size:11px;color:var(--muted);">No travel bridges saved yet. Add your SSH host (e.g. <code>my-relay-host</code>) or Cloudflare Access TCP hostname below.</div>';
+    return;
+  }
+  el.innerHTML = bridges.map(b => {
+    const active = b.state === 'connected' || b.state === 'connected_external';
+    const connecting = b.state === 'connecting';
+    const err = b.state === 'error';
+    const dotCls = active ? 'ok' : 'fail';
+    const stateLabel = active ? (b.managed ? 'CONNECTED' : 'ACTIVE') : (connecting ? 'CONNECTING...' : (err ? 'ERROR' : 'STANDBY'));
+    const stateCol = active ? '#bef264' : (connecting ? '#7dd3fc' : (err ? '#fca5a5' : '#94a3b8'));
+    const actionBtn = active
+      ? (b.managed
+          ? `<button type="button" class="btn-sm amber mono" onclick="stopTravelBridge('${escHtml(b.id)}')">⏹ DISCONNECT</button>`
+          : `<span class="mono" style="font-size:10px;color:#6ee7b7;">Using active tunnel</span>`)
+      : `<button type="button" class="btn-sm mono" onclick="startTravelBridge('${escHtml(b.id)}')">✈️ CONNECT</button>`;
+    return `
+      <div style="display:flex;flex-direction:column;gap:5px;padding:8px 10px;border-radius:9px;background:rgba(2,8,5,0.9);border:1px solid ${active ? 'rgba(132,204,22,0.45)' : 'rgba(148,198,168,0.2)'};">
+        <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;">
+          <span class="sit-relay-left">
+            <span class="sit-dot ${dotCls}"></span>
+            <strong style="color:#fff;font-size:12px;">${escHtml(b.label)}</strong>
+            <span class="sit-scope mono">${escHtml((b.kind || 'ssh').toUpperCase())}</span>
+            ${b.auto_connect ? '<span class="sit-scope mono" style="color:#bef264;border-color:rgba(132,204,22,0.38);background:rgba(132,204,22,0.1);">AUTO</span>' : ''}
+          </span>
+          <span class="mono" style="font-size:10px;font-weight:800;color:${stateCol};">${stateLabel}</span>
+        </div>
+        <div class="mono" style="font-size:10.5px;color:#8ea99a;">${escHtml(b.target)} → ${escHtml(b.local_addr)} · ${escHtml(b.detail || '')}</div>
+        <div style="display:flex;align-items:center;gap:7px;flex-wrap:wrap;">
+          ${actionBtn}
+          <button type="button" class="btn-sm amber mono" onclick="deleteTravelBridge('${escHtml(b.id)}')" title="Delete Travel Bridge">✕</button>
+        </div>
+      </div>
+    `;
+  }).join('');
+}
+
+function openDrawer() {
+  openInspector('nodes');
 }
 function closeDrawer() {
   document.getElementById('drawer-backdrop').classList.remove('open');
 }
+
+function toggleSituationCompact() {
+  situationCompact = !situationCompact;
+  const exp = document.getElementById('sit-expandable');
+  const btn = document.getElementById('sit-min-btn');
+  if (exp) exp.style.display = situationCompact ? 'none' : 'flex';
+  if (btn) btn.textContent = situationCompact ? 'Show Guide' : 'Minimize';
+}
+
+async function reprobeRelays() {
+  const btn = document.getElementById('probe-relays-btn');
+  const sitBtn = document.getElementById('sit-retest-btn');
+  if (btn) { btn.disabled = true; btn.textContent = '↻ TESTING...'; }
+  if (sitBtn) { sitBtn.disabled = true; sitBtn.textContent = '↻ Testing relays...'; }
+  try {
+    await fetch(`/api/relays/probe?_t=${Date.now()}`);
+  } catch (_) {}
+  await refreshPeers();
+  if (btn) { btn.disabled = false; btn.textContent = '↻ RE-TEST RELAYS'; }
+  if (sitBtn) { sitBtn.disabled = false; sitBtn.textContent = '↻ Re-test Relays'; }
+}
+
+function renderSituationCard(sit, relayHealth) {
+  const card = document.getElementById('situation-card');
+  if (!card || !sit) return;
+  const eyebrow = document.getElementById('sit-eyebrow');
+  const title = document.getElementById('sit-title');
+  const body = document.getElementById('sit-body');
+  const relaysBox = document.getElementById('sit-relays');
+  const actions = document.getElementById('sit-actions');
+  const omniHint = document.getElementById('omni-hint');
+  const code = sit.code || 'checking';
+
+  if (code === 'ready') {
+    card.className = 'situation-card tone-ok hidden';
+    if (omniHint) omniHint.innerHTML = 'Mesh &amp; Local AI ready · Ask a local agent, type a saved server name, or paste any <code>bifrost://</code> or <code>#ip=</code> link.';
+    return;
+  }
+
+  card.classList.remove('hidden');
+  const health = Array.isArray(relayHealth) ? relayHealth : [];
+
+  const renderRelayRows = () => {
+    if (!health.length) {
+      if (relaysBox) relaysBox.style.display = 'none';
+      return;
+    }
+    if (relaysBox) {
+      relaysBox.style.display = 'flex';
+      relaysBox.innerHTML = health.map(rh => `
+        <div class="sit-relay-row">
+          <span class="sit-relay-left mono">
+            <span class="sit-dot ${rh.reachable ? 'ok' : 'fail'}"></span>
+            <span>${escHtml(rh.addr)}</span>
+            <span class="sit-scope">${rh.scope === 'lan' ? 'LOCAL LAN' : 'REMOTE'}</span>
+          </span>
+          <span class="sit-relay-reason">${escHtml(rh.detail || rh.status)}</span>
+        </div>
+      `).join('');
+    }
+  };
+
+  if (code === 'checking') {
+    card.className = 'situation-card tone-info';
+    if (eyebrow) eyebrow.textContent = 'CHECKING YOUR CONNECTION';
+    if (title) title.textContent = 'Testing your saved Reticulum relays...';
+    if (body) body.textContent = 'Checking which relays are reachable from this network. This takes about 2 seconds.';
+    if (relaysBox) relaysBox.style.display = 'none';
+    if (actions) actions.innerHTML = `
+      <button type="button" class="sit-btn holo" onclick="openInspector('overview')">🧭 Open Deep View</button>
+      <button type="button" class="sit-btn" onclick="openInspector('guide')">❓ How BIFROST Works</button>
+    `;
+  } else if (code === 'setup_needed') {
+    card.className = 'situation-card tone-info';
+    if (eyebrow) eyebrow.textContent = 'STEP 1 · CONNECT YOUR MESH';
+    if (title) title.textContent = 'Welcome to BIFROST — Connect your first relay';
+    if (body) body.innerHTML = 'BIFROST does not use the public internet or websites. Scan a <strong>Pair QR</strong> from an existing BIFROST device, or enter a relay address to join your private Ghost Mesh.';
+    if (relaysBox) relaysBox.style.display = 'none';
+    if (actions) actions.innerHTML = `
+      <button type="button" class="sit-btn primary" onclick="openContacts()">⚡ Pair via QR / Link</button>
+      <button type="button" class="sit-btn holo" onclick="focusAddRelay()">＋ Add Relay Address</button>
+      <button type="button" class="sit-btn" onclick="openInspector('guide')">🧭 How BIFROST Works</button>
+    `;
+    if (omniHint) omniHint.innerHTML = 'Tip: Paste a <code>bifrost-pair://</code> link above to sync your relays and apps in 5 seconds.';
+  } else if (code === 'relays_unreachable') {
+    card.className = 'situation-card tone-warn';
+    if (eyebrow) eyebrow.textContent = 'OFFLINE MODE · RELAYS UNREACHABLE';
+    if (sit.lan_only_relays) {
+      if (title) title.textContent = "You're away from your local Ghost network";
+      if (body) body.innerHTML = 'Your saved relays are local-LAN addresses that only respond on your home/lab Wi-Fi. Add a remote relay to connect while traveling, or use your <strong>offline tools</strong> below (USB Vault, Ghost Map, QR Tags).';
+    } else if (sit.wan_timed_out) {
+      if (title) title.textContent = "Your Ghost Mesh isn't reachable on this network";
+      if (body) body.innerHTML = 'None of your saved relays responded. In-flight, hotel, or corporate Wi-Fi often blocks relay ports (like <code>14290</code>). Your <strong>USB Vault</strong>, <strong>Ghost Map</strong>, and <strong>QR Tags</strong> work offline right now.';
+    } else {
+      if (title) title.textContent = "Offline Mode — Couldn't reach your saved relays";
+      if (body) body.innerHTML = 'Check your Wi-Fi or retry once your relay is online. Your local offline tools (<strong>USB Vault</strong>, <strong>Ghost Map</strong>, <strong>QR Tags</strong>) are ready right now.';
+    }
+    renderRelayRows();
+    const standbyBridge = (latestBridges || []).find(b => b.state !== 'connected' && b.state !== 'connected_external');
+    if (actions) actions.innerHTML = `
+      ${standbyBridge
+        ? `<button type="button" class="sit-btn primary" id="sit-bridge-btn" onclick="startTravelBridge('${escHtml(standbyBridge.id)}')">✈️ Connect ${escHtml(standbyBridge.label)}</button>`
+        : `<button type="button" class="sit-btn primary" onclick="focusAddBridge()">✈️ Set Up Travel Bridge (443)</button>`}
+      <button type="button" class="sit-btn holo" id="sit-retest-btn" onclick="reprobeRelays()">↻ Re-test Relays</button>
+      <a class="sit-btn amber" href="bifrost://home/usb-vault">🔑 Open USB Vault</a>
+      <button type="button" class="sit-btn" onclick="openInspector('guide')">🧭 How It Works</button>
+    `;
+    if (omniHint) omniHint.innerHTML = 'Offline Mode · Local tools in the dock work right now. Paste a <code>bifrost-pair://</code> or open <strong>Deep View</strong> to manage relays.';
+  } else if (code === 'relay_listening') {
+    card.className = 'situation-card tone-info';
+    if (eyebrow) eyebrow.textContent = 'RELAY CONNECTED · DISCOVERING NODES';
+    if (title) title.textContent = 'Connected to your relay — listening for Ghost nodes...';
+    if (body) body.innerHTML = 'Your relay responded! Ghost apps normally announce within 5–10 seconds. If this stays empty, make sure your vaults are running and check Lock 1 (IFAC) / Lock 2 (Device ID).';
+    renderRelayRows();
+    if (actions) actions.innerHTML = `
+      <button type="button" class="sit-btn primary" id="sit-retest-btn" onclick="reprobeRelays()">↻ Refresh</button>
+      <button type="button" class="sit-btn holo" onclick="openInspector('security')">🔑 Device ID &amp; Locks</button>
+      <button type="button" class="sit-btn" onclick="openInspector('nodes')">📡 View Nodes</button>
+    `;
+    if (omniHint) omniHint.innerHTML = 'Relay connected · Waiting for Ghost vaults to announce on Reticulum...';
+  } else if (code === 'mesh_no_ai') {
+    card.className = 'situation-card tone-ok';
+    if (eyebrow) eyebrow.textContent = `MESH ONLINE · ${sit.total_nodes || 0} NODES READY`;
+    if (title) title.textContent = 'Your Ghost Apps are ready — Local AI is offline';
+    if (body) body.innerHTML = 'Open any app in the dock below right now. To chat with BIFROST AI, start a local AI node (Ventuno Q NPU or MIMIR) on this mesh.';
+    if (relaysBox) relaysBox.style.display = 'none';
+    if (actions) actions.innerHTML = `
+      <button type="button" class="sit-btn primary" onclick="openInspector('nodes')">📡 Browse ${sit.total_nodes || 0} Live Nodes</button>
+      <button type="button" class="sit-btn holo" onclick="openInspector('overview')">🧭 Deep View</button>
+    `;
+    if (omniHint) omniHint.innerHTML = `${sit.total_nodes || 0} Ghost node(s) online · Open apps in the dock below or paste any <code>bifrost://</code> URI.`;
+  }
+}
+
+function renderDock(bookmarks, peers) {
+  const dock = document.getElementById('shortcuts');
+  if (!dock) return;
+  const activeHashes = new Set((peers || []).filter(p => p.active).map(p => (p.hash || '').toLowerCase()));
+  const anyPeerOnline = (peers || []).length > 0;
+
+  const iconForBookmark = (label, uri, icon) => {
+    const l = (label || '').toLowerCase();
+    if (l.includes('huginn')) return `<img src="bifrost://home/icons/huginn.png" alt="${escHtml(label)}" />`;
+    if (l.includes('forge')) return `<img src="bifrost://home/icons/ironpass.png" alt="${escHtml(label)}" />`;
+    if (l.includes('microsite') || l.includes('citadel')) return `<img src="bifrost://home/icons/citadel.png" alt="${escHtml(label)}" />`;
+    if (l.includes('sess')) return `<img src="bifrost://home/icons/bifrost.png" alt="${escHtml(label)}" />`;
+    return escHtml(icon || '🌐');
+  };
+
+  const extractHash = (uri) => {
+    const m = String(uri || '').match(/([0-9a-f]{32})/i);
+    return m ? m[1].toLowerCase() : '';
+  };
+
+  const defaultMeshApps = [
+    { label: 'Huginn', uri: 'bifrost://9229b16d5c1b1a3435d842e9a595e1f2/', icon: '🐦' },
+    { label: 'Forge', uri: 'bifrost://646f21f37516483534ee65dd42f7d08f/', icon: '⚒️' },
+    { label: 'Sessrumnir', uri: 'bifrost://7b940270ec9ce7685a533112fd603723/sess/', icon: '🛡️' },
+    { label: 'Microsite', uri: 'bifrost://7b940270ec9ce7685a533112fd603723/', icon: '🌐' },
+  ];
+
+  const userMeshApps = (Array.isArray(bookmarks) ? bookmarks : []).filter(b => b && b.uri && !/^bifrost:\/\/home\//i.test(b.uri));
+  const meshApps = userMeshApps.length ? userMeshApps : defaultMeshApps;
+
+  const meshHtml = meshApps.map(b => {
+    const h = extractHash(b.uri);
+    const isLive = h && activeHashes.has(h);
+    const cls = anyPeerOnline && isLive ? 'ld-item mesh-app' : 'ld-item mesh-app mesh-offline';
+    const pip = isLive ? `<span class="ld-pip live"></span>` : '';
+    const sub = isLive ? ' · Live' : ' · Offline';
+    return `
+      <a class="${cls}" href="${escHtml(b.uri)}">
+        ${pip}
+        ${iconForBookmark(b.label, b.uri, b.icon)}
+        <span class="ld-tip">${escHtml(b.label)}<span style="color:${isLive ? '#bef264' : '#94a3b8'};font-weight:600;">${sub}</span></span>
+      </a>
+    `;
+  }).join('');
+
+  const pinned = document.body.classList.contains('left-dock-pinned');
+  const localHtml = `
+    <div class="ld-sep" aria-hidden="true"></div>
+    <a class="ld-item local-tool" href="bifrost://home/usb-vault">
+      <span class="ld-pip local"></span>
+      🔑
+      <span class="ld-tip">USB Vault <span style="color:#7dd3fc;font-weight:600;">· Offline Ready</span></span>
+    </a>
+    <a class="ld-item local-tool" href="bifrost://home/ghost-map">
+      <span class="ld-pip local"></span>
+      🗺️
+      <span class="ld-tip">Ghost Map <span style="color:#7dd3fc;font-weight:600;">· Offline Ready</span></span>
+    </a>
+    <a class="ld-item local-tool" href="bifrost://home/qr-sheet">
+      <span class="ld-pip local"></span>
+      🖨️
+      <span class="ld-tip">QR Tags <span style="color:#7dd3fc;font-weight:600;">· Offline Ready</span></span>
+    </a>
+    <button type="button" class="ld-pin mono" id="ld-pin-btn" onclick="toggleLeftDockPin()" title="${pinned ? 'Pinned open — click to auto-hide in chat' : 'Auto-hides in chat — click to pin open'}">${pinned ? '📌' : '↔'}</button>
+  `;
+
+  dock.innerHTML = meshHtml + localHtml;
+  renderRightNodeRail(peers);
+}
+
+async function toggleBookmarkPin(label, uri, icon, idx) {
+  try {
+    const params = new URLSearchParams({ label, uri, icon: icon || '🌐', _t: String(Date.now()) });
+    const r = await fetch(`/api/bookmarks/toggle?${params.toString()}`);
+    const d = await r.json();
+    if (d && d.ok) {
+      latestBookmarks = d.bookmarks || [];
+      renderDock(latestBookmarks, latestPeers);
+      const orb = document.querySelector(`#rail-nodes .rail-orb[data-node-idx="${idx}"]`);
+      if (orb) openNodeFlyout(idx, orb, true);
+    }
+  } catch (e) {
+    console.warn('bookmark toggle error', e);
+  }
+}
+
+function inspectNodeInDeepView(hash) {
+  closeFlyout();
+  openInspector('nodes');
+  const t = document.getElementById('dpp-target');
+  if (t) t.value = hash;
+}
+
+async function copyFlyoutAddr(uri, btnId) {
+  const ok = await copyTextSafe(uri);
+  const b = document.getElementById(btnId);
+  if (b) {
+    b.textContent = ok ? '✓ Copied' : 'Copy';
+    setTimeout(() => { b.textContent = 'Copy'; }, 1600);
+  }
+}
+
+// === Right Edge Asgaard-Style Nodes Rail & Flip-Out Card ===
+let flyoutTimer = null;
+let flyoutPinned = false;
+
+function cancelCloseFlyout() {
+  if (flyoutTimer) { clearTimeout(flyoutTimer); flyoutTimer = null; }
+}
+function scheduleCloseFlyout() {
+  if (flyoutPinned) return;
+  cancelCloseFlyout();
+  flyoutTimer = setTimeout(() => { closeFlyout(); }, 220);
+}
+function closeFlyout() {
+  cancelCloseFlyout();
+  flyoutPinned = false;
+  const el = document.getElementById('rail-flyout');
+  if (el) el.classList.remove('open');
+  document.querySelectorAll('.rail-orb.focused').forEach(o => o.classList.remove('focused'));
+}
+
+function positionFlyoutNear(anchorEl) {
+  const fly = document.getElementById('rail-flyout');
+  if (!fly) return;
+  let targetY = window.innerHeight * 0.5;
+  if (anchorEl && anchorEl.getBoundingClientRect) {
+    const r = anchorEl.getBoundingClientRect();
+    targetY = r.top + r.height / 2;
+  }
+  fly.classList.add('open');
+  const h = fly.offsetHeight || 220;
+  const top = Math.max(66, Math.min(window.innerHeight - h - 18, targetY - h / 2));
+  fly.style.top = `${Math.round(top)}px`;
+  fly.style.transform = 'none';
+}
+
+function openBotFlyout(agentId, anchorEl, pin = false) {
+  const ag = GHOST_AGENTS[agentId] || GHOST_AGENTS.bifrost;
+  const fly = document.getElementById('rail-flyout');
+  if (!fly) return;
+  cancelCloseFlyout();
+  if (pin) flyoutPinned = true;
+  document.querySelectorAll('.rail-orb.focused').forEach(o => o.classList.remove('focused'));
+  if (anchorEl) anchorEl.classList.add('focused');
+
+  fly.style.borderColor = ag.color;
+  fly.style.boxShadow = `0 22px 58px rgba(0,0,0,0.78), 0 0 28px ${ag.glow}`;
+  fly.style.setProperty('--fly-col', ag.color);
+  fly.style.setProperty('--fly-glow', ag.glow);
+
+  const isSelected = activeAgent === ag.id;
+  const tag = botHandleFor(ag.id);
+  const toolsHtml = (ag.tools || []).map(t =>
+    `<button type="button" class="btn-sm holo mono" onclick="closeFlyout(); runGhostTool('${escHtml(t.id)}', '${escHtml(ag.id)}')">${escHtml(t.label)}</button>`
+  ).join('');
+
+  const primaryCta = ag.id === 'bifrost'
+    ? `<button type="button" class="fly-cta primary" onclick="selectAgent('bifrost', true); closeFlyout();">✦ Focus BIFROST Coordinator</button>`
+    : `<button type="button" class="fly-cta" onclick="tagBotInOmnibox('${escHtml(ag.id)}')">⚡ Tag ${escHtml(tag)} for BIFROST to direct</button>`;
+
+  const footerDirect = ag.id === 'bifrost'
+    ? ''
+    : `<div class="fly-foot-link"><span class="mono" style="font-size:10px;">CLICK ICON TO TAG ${escHtml(tag.toUpperCase())}</span><button type="button" onclick="selectAgent('${escHtml(ag.id)}', true); closeFlyout();">${isSelected ? 'Direct mode active' : `Talk directly ↗`}</button></div>`;
+
+  fly.innerHTML = `
+    <div class="fly-head">
+      <div class="fly-avatar"><img src="${ag.icon}" alt="${escHtml(ag.callsign)}" /></div>
+      <div>
+        <div class="fly-title mono">${escHtml(ag.callsign)}</div>
+        <div class="fly-sub">${escHtml(ag.role)}</div>
+      </div>
+    </div>
+    <div class="fly-desc">${escHtml(ag.desc || '')}</div>
+    <div class="fly-actions">
+      ${primaryCta}
+      ${toolsHtml ? `<div class="fly-row-btns">${toolsHtml}</div>` : ''}
+    </div>
+    ${footerDirect}
+  `;
+  positionFlyoutNear(anchorEl);
+}
+
+function describePeerNode(p) {
+  const hash = (p.hash || '').toLowerCase();
+  const alias = (p.alias || '').toLowerCase();
+  const saved = findContactByHash(hash);
+
+  const known = {
+    '9229b16d5c1b1a3435d842e9a595e1f2': { label: 'Huginn Chat', role: 'P2P Sovereign Team Chat', desc: 'End-to-end encrypted Ed25519 Reticulum chat node.', col: '#38bdf8', glow: 'rgba(56,189,248,0.42)', iconHtml: '<img src="bifrost://home/icons/huginn.png" alt="Huginn" />', kind: 'huginn' },
+    '1e31e16e9cc7e7a2c42a91ddd2282025': { label: 'Huginn NPU', role: 'Ventuno-TWO Chat Node', desc: 'P2P encrypted chat backed by Ventuno Q 40 TOPS NPU.', col: '#38bdf8', glow: 'rgba(56,189,248,0.42)', iconHtml: '<img src="bifrost://home/icons/huginn.png" alt="Huginn" />', kind: 'huginn' },
+    '646f21f37516483534ee65dd42f7d08f': { label: 'IronPass Forge', role: 'Sovereign DPP Studio', desc: 'EU ESPR Digital Product Passport authoring & Ed25519 hash-chained ledger.', col: '#f59e0b', glow: 'rgba(245,158,11,0.42)', iconHtml: '<img src="bifrost://home/icons/ironpass.png" alt="Forge" />', kind: 'forge' },
+    '7b940270ec9ce7685a533112fd603723': { label: 'Citadel · Guatemala', role: 'Microsite + Sessrumnir', desc: 'Zero-IP Ghost Linux enclave hosting Citadel Microsite, Sessrumnir vault, camera & DPPs.', col: '#10b981', glow: 'rgba(16,185,129,0.42)', iconHtml: '<img src="bifrost://home/icons/citadel.png" alt="Citadel" />', kind: 'gua' },
+    'bf8ac1797077050ed362a74d55e121bb': { label: 'Asgaard Enterprise', role: 'Ventuno-TWO Host', desc: 'Sovereign Agentic AI OS node bridged directly into your Reticulum Ghost mesh.', col: '#38bdf8', glow: 'rgba(56,189,248,0.42)', iconHtml: '<img src="bifrost://home/icons/bifrost.png" alt="Asgaard" />', kind: 'asg' },
+    '7c59bece4ec5f6e0dd1a063eca029b30': { label: 'Ventuno Q NPU', role: '40 TOPS Local AI Brain', desc: 'Runs Qwen3-4B inference 100% locally on Snapdragon NPU over encrypted Reticulum.', col: '#c084fc', glow: 'rgba(192,132,252,0.45)', iconHtml: '<svg width="20" height="20" viewBox="0 0 36 36" fill="none"><polygon points="18,3 30,10 30,26 18,33 6,26 6,10" stroke="#c084fc" stroke-width="2.4" fill="rgba(168,85,247,0.2)"/><circle cx="18" cy="18" r="4.5" fill="#bef264"/></svg>', kind: 'npu' },
+  }[hash];
+
+  if (known) {
+    return { ...known, label: saved ? saved.label : known.label, saved };
+  }
+  if (alias.includes('mesh-map') || alias.includes('map')) {
+    return { label: saved ? saved.label : 'Bifrost Mesh Map', role: 'RF & RNS Live Map', desc: 'Live Reticulum, MeshCore & Meshtastic node map served over Zero-IP.', col: '#14b8a6', glow: 'rgba(20,184,166,0.42)', iconHtml: '<span style="font-size:17px;">🗺️</span>', kind: 'app', saved };
+  }
+  if (alias.includes('esp32') || alias.includes('lora') || alias.includes('nano')) {
+    return { label: saved ? saved.label : p.alias, role: 'Hardware Spark · RF/IoT', desc: 'Zero-IP bridged ESP32 / LoRa hardware node announcing over Reticulum.', col: '#38bdf8', glow: 'rgba(56,189,248,0.42)', iconHtml: '<svg width="20" height="20" viewBox="0 0 36 36" fill="none"><rect x="10" y="10" width="16" height="16" rx="3" stroke="#38bdf8" stroke-width="2.2" fill="rgba(56,189,248,0.16)"/><circle cx="18" cy="18" r="3.5" fill="#bef264"/><path d="M14 5v5M22 5v5M14 26v5M22 26v5M5 14h5M5 22h5M26 14h5M26 22h5" stroke="#7dd3fc" stroke-width="2" stroke-linecap="round"/></svg>', kind: 'spark', saved };
+  }
+  if (alias.includes('npu') || alias.includes('llm') || alias.includes('ollama')) {
+    return { label: saved ? saved.label : p.alias, role: 'Local AI Node', desc: 'Sovereign local LLM inference peer reachable over Reticulum.', col: '#c084fc', glow: 'rgba(192,132,252,0.45)', iconHtml: '<svg width="20" height="20" viewBox="0 0 36 36" fill="none"><polygon points="18,3 30,10 30,26 18,33 6,26 6,10" stroke="#c084fc" stroke-width="2.4" fill="rgba(168,85,247,0.2)"/><circle cx="18" cy="18" r="4.5" fill="#bef264"/></svg>', kind: 'npu', saved };
+  }
+  return { label: saved ? saved.label : p.alias, role: 'Reticulum Ghost Node', desc: 'End-to-end encrypted Zero-IP Ghost server on your Reticulum mesh.', col: '#84cc16', glow: 'rgba(132,204,22,0.42)', iconHtml: '<span style="font-size:17px;">📡</span>', kind: 'app', saved };
+}
+
+function renderRightNodeRail(peers) {
+  const container = document.getElementById('rail-nodes');
+  const lbl = document.getElementById('rail-nodes-lbl');
+  if (!container) return;
+  const list = Array.isArray(peers) ? peers : [];
+  if (lbl) lbl.textContent = list.length ? `NODES · ${list.length}` : 'NODES';
+  if (!list.length) {
+    container.innerHTML = `
+      <button type="button" class="rail-orb" style="--orb-col:#f59e0b;--orb-glow:rgba(245,158,11,0.38);" onclick="openInspector('overview')" title="No mesh nodes online yet — click to inspect relays">
+        <span style="font-size:16px;opacity:0.75;">📡</span>
+      </button>
+    `;
+    return;
+  }
+  container.innerHTML = list.map((p, idx) => {
+    const meta = describePeerNode(p);
+    return `
+      <button type="button" class="rail-orb" data-node-idx="${idx}" style="--orb-col:${meta.col};--orb-glow:${meta.glow};"
+        onmouseenter="openNodeFlyout(${idx}, this)" onmouseleave="scheduleCloseFlyout()" onclick="openNodeFlyout(${idx}, this, true)">
+        ${meta.iconHtml}
+        <span class="rail-orb-pip ${p.active ? '' : 'waiting'}"></span>
+      </button>
+    `;
+  }).join('');
+}
+
+function openNodeFlyout(idx, anchorEl, pin = false) {
+  const p = (latestPeers || [])[idx];
+  const fly = document.getElementById('rail-flyout');
+  if (!p || !fly) return;
+  cancelCloseFlyout();
+  if (pin) flyoutPinned = true;
+  document.querySelectorAll('.rail-orb.focused').forEach(o => o.classList.remove('focused'));
+  if (anchorEl) anchorEl.classList.add('focused');
+
+  const meta = describePeerNode(p);
+  const dest = meta.saved ? meta.saved.petname : p.hash;
+  const fullUri = `bifrost://${p.hash}/`;
+  const shortHash = `${(p.hash || '').slice(0, 10)}…${(p.hash || '').slice(-6)}`;
+  const isPinnedOnLeft = (latestBookmarks || []).some(b => b && b.uri && b.uri.toLowerCase().includes((p.hash || '').toLowerCase()));
+  const pinIcon = meta.kind === 'spark' ? '🔌' : (meta.kind === 'forge' ? '⚒️' : (meta.kind === 'gua' ? '🌐' : (meta.kind === 'asg' ? '⚡' : '🗺️')));
+  const copyBtnId = 'fly-copy-' + idx;
+
+  fly.style.borderColor = meta.col;
+  fly.style.boxShadow = `0 22px 58px rgba(0,0,0,0.78), 0 0 28px ${meta.glow}`;
+  fly.style.setProperty('--fly-col', meta.col);
+  fly.style.setProperty('--fly-glow', meta.glow);
+
+  const pinButtonHtml = meta.kind === 'npu'
+    ? `<button type="button" class="fly-cta" onclick="closeFlyout(); openInspector('security');">🔑 Local AI Key &amp; Reasoning Settings</button>`
+    : `<button type="button" class="fly-cta ${isPinnedOnLeft ? '' : 'primary'}" onclick="toggleBookmarkPin('${escHtml(meta.label)}', '${escHtml(fullUri)}', '${escHtml(pinIcon)}', ${idx})">
+        ${isPinnedOnLeft ? '✓ On Left App Bar (Click to Unpin)' : '＋ Pin to Left App Bar'}
+      </button>`;
+
+  const quickOpenLink = meta.kind === 'npu'
+    ? `<button type="button" onclick="closeFlyout(); document.getElementById('omni-input').focus();">Focus AI Chat ↗</button>`
+    : `<a href="bifrost://${escHtml(dest)}/">Open App ↗</a>`;
+
+  fly.innerHTML = `
+    <div class="fly-head">
+      <div class="fly-avatar">${meta.iconHtml}</div>
+      <div style="min-width:0;">
+        <div class="fly-title">${escHtml(meta.label)}</div>
+        <div class="fly-sub">${escHtml(meta.role)} · ${p.active ? 'X25519 LIVE' : 'LINKING'}</div>
+      </div>
+    </div>
+    <div class="fly-desc">${escHtml(meta.desc)}</div>
+    <div class="fly-stats mono">
+      <div class="fly-stat"><div class="fly-stat-lbl">REQS</div><div class="fly-stat-val">${p.requests}</div></div>
+      <div class="fly-stat"><div class="fly-stat-lbl">WIRE</div><div class="fly-stat-val">${(p.wire_bytes / 1024).toFixed(1)} KB</div></div>
+      <div class="fly-stat"><div class="fly-stat-lbl">CHUNKS</div><div class="fly-stat-val">${p.chunks_rx}</div></div>
+    </div>
+    <div class="fly-addr-row mono">
+      <span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${meta.saved ? `@${escHtml(meta.saved.petname)} · ` : ''}bifrost://${escHtml(shortHash)}/</span>
+      <button type="button" class="fly-copy-btn mono" id="${copyBtnId}" onclick="copyFlyoutAddr('${escHtml(fullUri)}', '${copyBtnId}')">Copy</button>
+    </div>
+    <div class="fly-actions">
+      ${pinButtonHtml}
+      <div class="fly-row-btns">
+        <button type="button" class="btn-sm holo mono" onclick="closeFlyout(); openContacts('${escHtml(p.hash)}', '${escHtml(meta.label)}')">${meta.saved ? '✎ PETNAME' : '＋ PETNAME'}</button>
+        <button type="button" class="btn-sm amber mono" onclick="inspectNodeInDeepView('${escHtml(p.hash)}')">⚡ INSPECT</button>
+      </div>
+    </div>
+    <div class="fly-foot-link">
+      <span class="mono" style="font-size:10px;">NODE INFO &amp; SETTINGS</span>
+      ${quickOpenLink}
+    </div>
+  `;
+  positionFlyoutNear(anchorEl);
+}
+
+document.addEventListener('click', (ev) => {
+  const fly = document.getElementById('rail-flyout');
+  const rail = document.getElementById('right-rail-wrap');
+  const pill = document.getElementById('active-agent-pill');
+  if (!fly || !fly.classList.contains('open')) return;
+  if (fly.contains(ev.target) || (rail && rail.contains(ev.target)) || (pill && pill.contains(ev.target))) return;
+  closeFlyout();
+});
+document.addEventListener('keydown', (ev) => {
+  if (ev.key === 'Escape') closeFlyout();
+});
 
 let qrStream = null;
 let qrScanTimer = null;
@@ -2432,7 +4048,7 @@ async function refreshContacts() {
     const d = await r.json();
     savedContacts = d.contacts || [];
     const btn = document.getElementById('contacts-btn');
-    if (btn) btn.textContent = '⚡ PAIR DEVICE';
+    if (btn) btn.textContent = '⚡ Pair';
     renderContactsList();
   } catch (e) {
     console.warn('contacts refresh error', e);
@@ -2488,7 +4104,8 @@ async function saveContact() {
       return;
     }
     savedContacts = d.contacts || [];
-    document.getElementById('contacts-btn').textContent = `📒 CONTACTS (${savedContacts.length})`;
+    const cbtn = document.getElementById('contacts-btn');
+    if (cbtn) cbtn.textContent = '⚡ Pair';
     document.getElementById('cb-card').value = '';
     document.getElementById('cb-petname').value = '';
     document.getElementById('cb-label').value = '';
@@ -2518,7 +4135,8 @@ async function deleteContact(petname) {
     const d = await r.json();
     if (d.ok) {
       savedContacts = d.contacts || [];
-      document.getElementById('contacts-btn').textContent = `📒 CONTACTS (${savedContacts.length})`;
+      const cbtn = document.getElementById('contacts-btn');
+      if (cbtn) cbtn.textContent = '⚡ Pair';
       renderContactsList();
       refreshPeers();
     }
@@ -2653,23 +4271,71 @@ async function refreshPeers() {
       myClientId = d.client_id;
       const cidEl = document.getElementById('my-client-id');
       if (cidEl) { cidEl.value = d.client_id; cidEl.textContent = d.client_id; }
+      const secCidEl = document.getElementById('sec-client-id');
+      if (secCidEl) { secCidEl.value = d.client_id; secCidEl.textContent = d.client_id; }
     }
+    const relayHealth = d.relay_health || [];
+    latestRelayHealth = relayHealth;
+    latestBridges = d.bridges || [];
+    latestSituation = d.situation || null;
+    latestBookmarks = d.bookmarks || [];
+    renderBridgesList(latestBridges);
+    const keyChip = document.getElementById('llm-key-chip');
+    if (keyChip) {
+      if (d.llm_key_configured) {
+        keyChip.className = 'status-chip online mono';
+        keyChip.textContent = '✓ CONFIGURED';
+      } else {
+        keyChip.className = 'status-chip waiting mono';
+        keyChip.textContent = 'NOT SET';
+      }
+    }
+
     const relaysEl = document.getElementById('relays-list');
     if (relaysEl) {
       const relays = d.relays || [];
-      relaysEl.innerHTML = relays.length
-        ? relays.map(x => `<span style="display:inline-flex;align-items:center;gap:6px;margin:2px 6px 2px 0;padding:2px 8px;border-radius:999px;background:rgba(56,189,248,0.12);border:1px solid rgba(56,189,248,0.38);color:#bae6fd;">${escHtml(x)} <button type="button" onclick="removeRelayPeer('${escHtml(x)}')" style="background:none;border:none;color:#fca5a5;cursor:pointer;font-size:10px;padding:0;">✕</button></span>`).join('')
-        : 'No outbound relays configured. Add your relay host:port below.';
+      if (!relays.length) {
+        relaysEl.innerHTML = '<div class="mono" style="font-size:11px;color:var(--muted);">No relays configured yet. Add one below or scan a Pair QR.</div>';
+      } else {
+        const healthByAddr = new Map(relayHealth.map(x => [x.addr, x]));
+        relaysEl.innerHTML = relays.map(addr => {
+          const rh = healthByAddr.get(addr);
+          const ok = rh && rh.reachable;
+          const scopeLbl = rh ? (rh.scope === 'lan' ? 'LAN' : 'WAN') : 'RELAY';
+          const statusTxt = rh ? (ok ? `${rh.latency_ms || 1} ms` : (rh.status || 'unreachable')) : 'checking...';
+          const detailTxt = rh && rh.detail ? rh.detail : '';
+          return `
+            <div style="display:flex;flex-direction:column;gap:3px;padding:7px 9px;border-radius:8px;background:rgba(2,8,5,0.88);border:1px solid ${ok ? 'rgba(132,204,22,0.38)' : 'rgba(245,158,11,0.32)'};">
+              <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;">
+                <span class="sit-relay-left mono" style="font-size:11px;color:#e0f2fe;">
+                  <span class="sit-dot ${ok ? 'ok' : 'fail'}"></span>
+                  <span>${escHtml(addr)}</span>
+                  <span class="sit-scope">${scopeLbl}</span>
+                </span>
+                <span style="display:inline-flex;align-items:center;gap:8px;">
+                  <span class="mono" style="font-size:10px;font-weight:700;color:${ok ? '#bef264' : '#fcd34d'};">${escHtml(statusTxt)}</span>
+                  <button type="button" onclick="removeRelayPeer('${escHtml(addr)}')" title="Remove relay" style="background:none;border:none;color:#fca5a5;cursor:pointer;font-size:11px;padding:0;">✕</button>
+                </span>
+              </div>
+              ${detailTxt ? `<div style="font-size:10.5px;color:#8ea99a;padding-left:14px;">${escHtml(detailTxt)}</div>` : ''}
+            </div>
+          `;
+        }).join('');
+      }
     }
     const ifacEl = document.getElementById('ifac-chip');
     if (ifacEl) {
       if (d.ifac_fingerprint) {
-        ifacEl.className = 'status-chip online';
+        ifacEl.className = 'status-chip online mono';
         ifacEl.textContent = `🔒 IFAC: ${d.ifac_fingerprint}`;
       } else {
-        ifacEl.className = 'status-chip waiting';
+        ifacEl.className = 'status-chip waiting mono';
         ifacEl.textContent = 'IFAC: OFF';
       }
+    }
+    const secLlm = document.getElementById('sec-llm-info');
+    if (secLlm) {
+      secLlm.textContent = `Local AI model: ${llmModel} · Peer hash: ${d.llm_hash ? d.llm_hash.slice(0, 12) + '…' : 'auto-detect'}`;
     }
     const cacheEl = document.getElementById('enc-cache-info');
     if (cacheEl && typeof d.cache_files === 'number') {
@@ -2706,9 +4372,38 @@ async function refreshPeers() {
     const peers = d.peers || [];
     latestPeers = peers;
     renderContactsList();
-    document.getElementById('nodes-btn').textContent = `📡 NODES (${peers.length})`;
-    document.getElementById('listen-info').textContent =
-      `Identity: ${d.identity} · Listener: ${d.rns_listen || 'outbound-only'}`;
+    renderDock(latestBookmarks, peers);
+
+    const badge = document.getElementById('nodes-count-badge');
+    if (badge) badge.textContent = String(peers.length);
+    const tabNodes = document.getElementById('insp-tab-nodes');
+    if (tabNodes) tabNodes.textContent = `Nodes (${peers.length})`;
+    const listenEl = document.getElementById('listen-info');
+    if (listenEl) {
+      listenEl.textContent = `Identity: ${d.identity} · Listener: ${d.rns_listen || 'outbound-only'}`;
+    }
+
+    // Update Overview KV summary cards
+    const sit = d.situation || { code: 'checking', total_relays: (d.relays || []).length, reachable_relays: 0, total_nodes: peers.length, ai_online: false };
+    const ovRel = document.getElementById('ov-relays');
+    if (ovRel) {
+      if (!sit.total_relays) { ovRel.textContent = 'None saved'; ovRel.style.color = '#fcd34d'; }
+      else if (!sit.checked) { ovRel.textContent = `Checking ${sit.total_relays}...`; ovRel.style.color = '#7dd3fc'; }
+      else {
+        ovRel.textContent = `${sit.reachable_relays} / ${sit.total_relays} reachable`;
+        ovRel.style.color = sit.reachable_relays > 0 ? '#bef264' : '#fcd34d';
+      }
+    }
+    const ovNodes = document.getElementById('ov-nodes');
+    if (ovNodes) {
+      ovNodes.textContent = `${peers.length} discovered`;
+      ovNodes.style.color = peers.length > 0 ? '#bef264' : '#94a3b8';
+    }
+    const ovAi = document.getElementById('ov-ai');
+    if (ovAi) {
+      ovAi.textContent = sit.ai_online ? `${llmModel} online` : 'Not linked';
+      ovAi.style.color = sit.ai_online ? '#bef264' : '#94a3b8';
+    }
 
     // Update Ghost Ironman / TRON HUD live counts + interactive filter
     function classifyPeer(p) {
@@ -2742,16 +4437,32 @@ async function refreshPeers() {
     const linksEl = document.getElementById('hud-core-links');
     if (linksEl) linksEl.textContent = `${peers.filter(p => p.active).length} LIVE · ${(window.__meshFilter || 'all').toUpperCase()}`;
 
-    const npuPeer = peers.find(p => p.hash === llmHash || p.alias.includes('npu') || p.alias.includes('ventuno'));
     const chip = document.getElementById('npu-chip');
     const txt = document.getElementById('npu-status-text');
-    if (npuPeer && npuPeer.active) {
-      chip.className = 'status-chip online';
-      txt.textContent = `VENTUNO Q · ${llmModel.toUpperCase()} ONLINE`;
-    } else {
-      chip.className = 'status-chip waiting';
-      txt.textContent = `VENTUNO Q NPU · LINKING...`;
+    const bridgeTag = sit.bridge_active ? ' · 443 Bridge' : '';
+    if (chip && txt) {
+      if (sit.code === 'ready') {
+        chip.className = 'status-chip online';
+        txt.textContent = `Connected${bridgeTag} · ${peers.length} Nodes · AI Ready`;
+      } else if (sit.code === 'mesh_no_ai') {
+        chip.className = 'status-chip mesh';
+        txt.textContent = `Mesh Online${bridgeTag} · ${peers.length} Nodes (AI Offline)`;
+      } else if (sit.code === 'relay_listening') {
+        chip.className = 'status-chip waiting';
+        txt.textContent = `Relay Connected${bridgeTag} · Listening for Nodes...`;
+      } else if (sit.code === 'relays_unreachable') {
+        chip.className = 'status-chip offline';
+        txt.textContent = 'Offline Mode · Relays Unreachable';
+      } else if (sit.code === 'setup_needed') {
+        chip.className = 'status-chip waiting';
+        txt.textContent = 'Setup Needed · Connect a Relay';
+      } else {
+        chip.className = 'status-chip waiting';
+        txt.textContent = 'Checking your relays...';
+      }
     }
+    renderSituationCard(sit, relayHealth);
+    renderStarterPrompts();
 
     const list = document.getElementById('peers-list');
     const activeFilter = window.__meshFilter || 'all';
@@ -2856,7 +4567,7 @@ async function probeJson() {
   }
 }
 
-selectAgent('heimdal', false);
+selectAgent('bifrost', false);
 refreshContacts();
 refreshPeers();
 refreshUsbVault();
