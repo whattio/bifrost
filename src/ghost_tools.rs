@@ -5,6 +5,7 @@
 //! (0 local HTTP ports, 0 DNS queries, 0 external cloud calls).
 
 use citadel_rns_rs::client::{CitadelRnsClient, PeerSummary};
+use serde::Serialize;
 use serde_json::{json, Value};
 use std::collections::HashMap;
 use std::sync::Arc;
@@ -12,6 +13,25 @@ use std::time::{Duration, Instant};
 
 use crate::cache;
 use crate::contacts;
+
+#[derive(Clone, Debug, Serialize)]
+pub struct DiscoveredMcpTool {
+    pub name: String,
+    pub description: String,
+    pub requires_args: bool,
+}
+
+#[derive(Clone, Debug, Serialize)]
+pub struct DiscoveredAppSkill {
+    pub peer_hash: String,
+    pub peer_alias: String,
+    pub app_name: String,
+    pub version: String,
+    pub assigned_bot: String,
+    pub skill_summary: String,
+    pub tools: Vec<DiscoveredMcpTool>,
+    pub latency_ms: u64,
+}
 
 #[derive(Clone, Debug)]
 pub struct GhostToolContext {
@@ -169,6 +189,231 @@ pub async fn call_ghost_mcp(
         .unwrap_or("");
     let parsed = serde_json::from_str::<Value>(text_val).unwrap_or_else(|_| rpc["result"].clone());
     Ok((parsed, resp.wire_bytes, t0.elapsed().as_millis() as u64))
+}
+
+fn normalize_bot_id(raw: &str) -> Option<&'static str> {
+    match raw.trim().to_ascii_lowercase().as_str() {
+        "s3c" | "s3-c" | "@s3-c" | "@s3c" | "security" => Some("s3c"),
+        "andvari" | "@andvari" | "dpp" | "vault" | "ironpass" => Some("andvari"),
+        "brokk" | "@brokk" | "rf" | "hardware" | "sparks" | "silicon" => Some("brokk"),
+        "bifrost" | "@bifrost" | "coordinator" => Some("bifrost"),
+        _ => None,
+    }
+}
+
+fn infer_assigned_bot(app_name: &str, peer_alias: &str, explicit: Option<&str>) -> String {
+    if let Some(ex) = explicit.and_then(normalize_bot_id) {
+        return ex.to_string();
+    }
+    let hay = format!("{} {}", app_name, peer_alias).to_ascii_lowercase();
+    if hay.contains("mesh-map")
+        || hay.contains("mesh_map")
+        || hay.contains("lora")
+        || hay.contains("esp32")
+        || hay.contains("spark")
+        || hay.contains("rf")
+        || hay.contains("sensor")
+        || hay.contains("silicon")
+    {
+        return "brokk".into();
+    }
+    if hay.contains("forge")
+        || hay.contains("ironpass")
+        || hay.contains("dpp")
+        || hay.contains("sess")
+        || hay.contains("vault")
+        || hay.contains("ledger")
+    {
+        return "andvari".into();
+    }
+    if hay.contains("citadel")
+        || hay.contains("shield")
+        || hay.contains("guard")
+        || hay.contains("sec")
+        || hay.contains("firewall")
+    {
+        return "s3c".into();
+    }
+    "bifrost".into()
+}
+
+async fn probe_peer_mcp_skill(
+    client: Arc<CitadelRnsClient>,
+    peer: PeerSummary,
+) -> Option<DiscoveredAppSkill> {
+    let t0 = Instant::now();
+    let mut hdrs = HashMap::new();
+    hdrs.insert("content-type".into(), "application/json".into());
+    hdrs.insert("accept".into(), "application/json".into());
+
+    // 1. JSON-RPC 2.0 `tools/list` over encrypted Reticulum
+    let list_req = json!({
+        "jsonrpc": "2.0",
+        "id": 1,
+        "method": "tools/list",
+        "params": {}
+    });
+    let list_resp = client
+        .request(
+            &peer.hash,
+            "POST",
+            "/api/mcp",
+            hdrs.clone(),
+            list_req.to_string().into_bytes(),
+            Duration::from_millis(2400),
+        )
+        .await
+        .ok()?;
+    if list_resp.status < 200 || list_resp.status >= 300 {
+        return None;
+    }
+    let list_json: Value = serde_json::from_slice(&list_resp.body).ok()?;
+    let raw_tools = list_json["result"]["tools"].as_array()?;
+    if raw_tools.is_empty() {
+        return None;
+    }
+
+    let mut tools = Vec::with_capacity(raw_tools.len());
+    for t in raw_tools {
+        let name = t["name"].as_str().unwrap_or("").trim();
+        if name.is_empty() {
+            continue;
+        }
+        let desc = t["description"].as_str().unwrap_or("").trim().to_string();
+        let requires_args = t["inputSchema"]["required"]
+            .as_array()
+            .map(|a| !a.is_empty())
+            .unwrap_or(false);
+        tools.push(DiscoveredMcpTool {
+            name: name.to_string(),
+            description: desc,
+            requires_args,
+        });
+    }
+    if tools.is_empty() {
+        return None;
+    }
+
+    // 2. Best-effort `initialize` to read serverInfo (name, version, optional preferred_bot / skill_summary)
+    let mut app_name = peer.alias.clone();
+    let mut version = String::new();
+    let mut explicit_bot: Option<String> = None;
+    let mut skill_summary = String::new();
+
+    let init_req = json!({
+        "jsonrpc": "2.0",
+        "id": 2,
+        "method": "initialize",
+        "params": {
+            "protocolVersion": "2025-11-05",
+            "capabilities": {},
+            "clientInfo": { "name": "bifrost-ghost-browser", "version": env!("BIFROST_VERSION") }
+        }
+    });
+    if let Ok(ir) = client
+        .request(
+            &peer.hash,
+            "POST",
+            "/api/mcp",
+            hdrs,
+            init_req.to_string().into_bytes(),
+            Duration::from_millis(1800),
+        )
+        .await
+    {
+        if ir.status >= 200 && ir.status < 300 {
+            if let Ok(ij) = serde_json::from_slice::<Value>(&ir.body) {
+                let info = &ij["result"]["serverInfo"];
+                if let Some(n) = info["name"].as_str().filter(|s| !s.trim().is_empty()) {
+                    app_name = n.trim().to_string();
+                }
+                if let Some(v) = info["version"].as_str() {
+                    version = v.trim().to_string();
+                }
+                explicit_bot = info["preferred_bot"]
+                    .as_str()
+                    .or_else(|| info["bifrost"]["preferred_bot"].as_str())
+                    .map(|s| s.to_string());
+                if let Some(s) = info["skill_summary"]
+                    .as_str()
+                    .or_else(|| info["bifrost"]["skill_summary"].as_str())
+                    .or_else(|| ij["result"]["instructions"].as_str())
+                {
+                    skill_summary = s.trim().to_string();
+                }
+            }
+        }
+    }
+
+    let assigned_bot = infer_assigned_bot(&app_name, &peer.alias, explicit_bot.as_deref());
+    if skill_summary.is_empty() {
+        let names: Vec<&str> = tools.iter().take(4).map(|t| t.name.as_str()).collect();
+        skill_summary = format!("Live Ghost-MCP tools: {}", names.join(", "));
+    }
+
+    Some(DiscoveredAppSkill {
+        peer_hash: peer.hash,
+        peer_alias: peer.alias,
+        app_name,
+        version,
+        assigned_bot,
+        skill_summary,
+        tools,
+        latency_ms: t0.elapsed().as_millis().max(1) as u64,
+    })
+}
+
+/// Scans all active non-LLM peers on the Reticulum mesh in parallel for `/api/mcp`
+/// and automatically assigns each discovered Ghost App's skills to its domain Bot.
+pub async fn discover_ghost_mcp_skills(client: &Arc<CitadelRnsClient>) -> Vec<DiscoveredAppSkill> {
+    let peers = client.list_peers().await;
+    let mut handles = Vec::new();
+    for p in peers {
+        if !p.active {
+            continue;
+        }
+        let a = p.alias.to_ascii_lowercase();
+        if a.contains("npu") || a.contains("llm") || a.contains("ollama") {
+            continue;
+        }
+        handles.push(tokio::spawn(probe_peer_mcp_skill(Arc::clone(client), p)));
+    }
+    let mut out = Vec::new();
+    for h in handles {
+        if let Ok(Some(skill)) = h.await {
+            out.push(skill);
+        }
+    }
+    out.sort_by(|a, b| a.app_name.cmp(&b.app_name));
+    out
+}
+
+pub fn format_skills_for_prompt(skills: &[DiscoveredAppSkill], agent: &str) -> Option<String> {
+    let matching: Vec<&DiscoveredAppSkill> = if agent == "bifrost" || agent == "heimdal" {
+        skills.iter().collect()
+    } else {
+        skills.iter().filter(|s| s.assigned_bot == agent).collect()
+    };
+    if matching.is_empty() {
+        return None;
+    }
+    let lines: Vec<String> = matching
+        .into_iter()
+        .map(|s| {
+            let tnames: Vec<&str> = s.tools.iter().map(|t| t.name.as_str()).collect();
+            format!(
+                "{} (assigned to @{} · {}): tools=[{}]",
+                s.app_name,
+                s.assigned_bot,
+                if s.version.is_empty() { "live" } else { &s.version },
+                tnames.join(", ")
+            )
+        })
+        .collect();
+    Some(format!(
+        "[DISCOVERED GHOST-MCP APP SKILLS (LIVE OVER RETICULUM)]: {}",
+        lines.join(" | ")
+    ))
 }
 
 fn find_ai_peer(peers: &[PeerSummary], preferred: Option<&str>) -> Option<PeerSummary> {

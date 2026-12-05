@@ -143,6 +143,7 @@ struct MeshCtx {
     client: Arc<CitadelRnsClient>,
     lan_scout: lan_scout::LanScout,
     relay_health: Arc<RwLock<RelayHealthSnapshot>>,
+    app_skills: Arc<RwLock<Vec<ghost_tools::DiscoveredAppSkill>>>,
     bridge_mgr: bridge::TravelBridgeManager,
     listen_label: Option<String>,
     allow_label: Vec<String>,
@@ -1036,6 +1037,7 @@ fn spawn_mesh_handler(
                     );
                 }
                 let lan_devices = ctx.lan_scout.list_active();
+                let app_skills = ctx.app_skills.read().await.clone();
                 let cstats = cache::stats();
                 let llm_key_configured = ctx.llm_key.read().await.is_some();
                 let payload = serde_json::json!({
@@ -1052,6 +1054,7 @@ fn spawn_mesh_handler(
                     "relays": relays,
                     "relay_health": snap.results,
                     "bridges": bridges,
+                    "app_skills": app_skills,
                     "situation": situation,
                     "allow_hashes": ctx.allow_label,
                     "llm_hash": detected_llm,
@@ -1063,6 +1066,63 @@ fn spawn_mesh_handler(
                     "peers": peers,
                 });
                 responder.respond(json_response(StatusCode::OK, payload.to_string()));
+                return;
+            }
+            if path == "/api/mcp/discover" || path.starts_with("/api/mcp/discover?") {
+                let skills = ghost_tools::discover_ghost_mcp_skills(&client).await;
+                {
+                    let mut guard = ctx.app_skills.write().await;
+                    *guard = skills.clone();
+                }
+                responder.respond(json_response(
+                    StatusCode::OK,
+                    serde_json::json!({ "ok": true, "app_skills": skills }).to_string(),
+                ));
+                return;
+            }
+            if path == "/api/mcp/call" || path.starts_with("/api/mcp/call?") {
+                let q = path.split_once('?').map(|(_, q)| q).unwrap_or("");
+                let hash = parse_query_param(q, "hash").unwrap_or_default().trim().to_ascii_lowercase();
+                let tool = parse_query_param(q, "tool").unwrap_or_default().trim().to_string();
+                let args_val: serde_json::Value = if !body.is_empty() {
+                    serde_json::from_slice(&body).unwrap_or_else(|_| serde_json::json!({}))
+                } else if let Some(a) = parse_query_param(q, "args") {
+                    serde_json::from_str(&a).unwrap_or_else(|_| serde_json::json!({}))
+                } else {
+                    serde_json::json!({})
+                };
+                if hash.len() != 32 || !hash.bytes().all(|b| b.is_ascii_hexdigit()) || tool.is_empty() {
+                    responder.respond(json_response(
+                        StatusCode::BAD_REQUEST,
+                        serde_json::json!({ "ok": false, "error": "Provide valid 32-hex hash and tool name" }).to_string(),
+                    ));
+                    return;
+                }
+                match ghost_tools::call_ghost_mcp(&client, &hash, &tool, args_val, Duration::from_secs(12)).await {
+                    Ok((parsed, wire_bytes, latency_ms)) => {
+                        let pretty = serde_json::to_string_pretty(&parsed).unwrap_or_default();
+                        let out = serde_json::json!({
+                            "ok": true,
+                            "tool": tool,
+                            "title": format!("GHOST-MCP · {tool}"),
+                            "summary": format!("Executed `{tool}` directly over encrypted Reticulum in {latency_ms} ms ({wire_bytes} B encrypted, 0 HTTP sockets)."),
+                            "latency_ms": latency_ms,
+                            "dest_hash": hash,
+                            "wire_bytes": wire_bytes,
+                            "open_uri": format!("bifrost://{hash}/"),
+                            "open_label": "OPEN GHOST APP →",
+                            "code_output": pretty.chars().take(1600).collect::<String>(),
+                            "analysis_prompt": format!("Summarize this live Ghost-MCP `{tool}` response in 2 concise sentences: {}", pretty.chars().take(500).collect::<String>()),
+                        });
+                        responder.respond(json_response(StatusCode::OK, out.to_string()));
+                    }
+                    Err(e) => {
+                        responder.respond(json_response(
+                            StatusCode::BAD_GATEWAY,
+                            serde_json::json!({ "ok": false, "error": e }).to_string(),
+                        ));
+                    }
+                }
                 return;
             }
             if path == "/api/bridges" || path.starts_with("/api/bridges?") {
@@ -1680,6 +1740,11 @@ fn spawn_mesh_handler(
                         sys_prompt.push_str("\n\n[LIVE MESH TELEMETRY — REAL MEASUREMENTS]: ");
                         sys_prompt.push_str(&live_ctx);
                     }
+                    let skills_now = ctx.app_skills.read().await.clone();
+                    if let Some(skills_line) = ghost_tools::format_skills_for_prompt(&skills_now, &agent) {
+                        sys_prompt.push_str("\n\n");
+                        sys_prompt.push_str(&skills_line);
+                    }
                     let latest_user_text = messages
                         .iter()
                         .rev()
@@ -2185,7 +2250,23 @@ fn main() -> Result<()> {
 
     let lan_scout = lan_scout::LanScout::start(&rt);
     let relay_health = Arc::new(RwLock::new(RelayHealthSnapshot::default()));
+    let app_skills = Arc::new(RwLock::new(Vec::<ghost_tools::DiscoveredAppSkill>::new()));
     let bridge_mgr = bridge::TravelBridgeManager::new();
+    {
+        let client_mcp = Arc::clone(&rns_client);
+        let skills_bg = Arc::clone(&app_skills);
+        rt.spawn(async move {
+            tokio::time::sleep(Duration::from_secs(6)).await;
+            loop {
+                let discovered = ghost_tools::discover_ghost_mcp_skills(&client_mcp).await;
+                {
+                    let mut guard = skills_bg.write().await;
+                    *guard = discovered;
+                }
+                tokio::time::sleep(Duration::from_secs(30)).await;
+            }
+        });
+    }
     {
         let client_probe = Arc::clone(&rns_client);
         let rh_probe = Arc::clone(&relay_health);
@@ -2219,6 +2300,7 @@ fn main() -> Result<()> {
         client: Arc::clone(&rns_client),
         lan_scout,
         relay_health: Arc::clone(&relay_health),
+        app_skills: Arc::clone(&app_skills),
         bridge_mgr: bridge_mgr.clone(),
         listen_label: rns_listen_opt.clone(),
         allow_label: args.allow_hashes.clone(),

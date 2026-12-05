@@ -2080,6 +2080,7 @@ let latestPeers = [];
 let latestSituation = null;
 let latestRelayHealth = [];
 let latestBridges = [];
+let latestAppSkills = [];
 let latestBookmarks = [];
 let lastUserPrompt = '';
 let situationCompact = false;
@@ -2308,6 +2309,81 @@ async function runGhostTool(toolId, agentId = activeAgent) {
   } catch (err) {
     pending.remove();
     appendMessage('error', `Ghost Tool error: ${err}`);
+  } finally {
+    isBusy = false;
+    if (btn) btn.disabled = false;
+    updateOmniboxMode();
+  }
+}
+
+async function runDynamicMcpTool(hash, toolName, agentId = activeAgent) {
+  if (isBusy) return;
+  if (agentId && agentId !== activeAgent) selectAgent(agentId, false);
+  const ag = GHOST_AGENTS[activeAgent] || GHOST_AGENTS.bifrost;
+  const thread = document.getElementById('chat-thread');
+  enterChatMode();
+
+  isBusy = true;
+  const btn = document.getElementById('omni-submit');
+  if (btn) { btn.disabled = true; btn.textContent = 'MCP...'; }
+
+  const pending = document.createElement('div');
+  pending.className = 'msg assistant';
+  pending.innerHTML = `<div class="bubble" style="border-color:${ag.glow};"><span class="typing mono"><img src="${ag.icon}" style="width:20px;height:20px;border-radius:50%;border:1px solid ${ag.color};" /><span class="pulse" style="background:${ag.color};"></span>${escHtml(ag.callsign)} calling Ghost-MCP <code>${escHtml(toolName)}</code> over encrypted Reticulum...</span></div>`;
+  thread.appendChild(pending);
+  scrollChatToBottom();
+
+  try {
+    const r = await fetch(`/api/mcp/call?hash=${encodeURIComponent(hash)}&tool=${encodeURIComponent(toolName)}&_t=${Date.now()}`);
+    const d = await r.json();
+    pending.remove();
+    if (!d.ok) {
+      appendMessage('error', d.error || `Ghost-MCP '${toolName}' failed.`);
+      return;
+    }
+    const wrap = document.createElement('div');
+    wrap.className = 'msg assistant';
+    const bubble = document.createElement('div');
+    bubble.className = 'bubble';
+    bubble.style.borderColor = ag.glow;
+    let inner = `
+      <div class="msg-agent-head">
+        <img src="${ag.icon}" alt="${escHtml(ag.callsign)}" style="border-color:${ag.color};" />
+        <span class="msg-agent-callsign mono" style="color:${ag.color};">${escHtml(ag.callsign)}</span>
+        <span class="mono" style="font-size:10px;color:var(--muted);">· ${escHtml(ag.role)}</span>
+        <span class="msg-agent-tag mono">GHOST-MCP · DYNAMIC APP SKILL</span>
+      </div>
+      <div class="tool-card-title mono">${escHtml(d.title || toolName)}</div>
+      <p>${escHtml(d.summary || '')}</p>
+    `;
+    if (d.code_output) {
+      inner += `<pre><code>${escHtml(d.code_output)}</code></pre>`;
+    }
+    inner += `<div class="tool-actions">`;
+    if (d.open_uri) {
+      inner += `<a class="btn-sm mono" style="text-decoration:none;" href="${escHtml(d.open_uri)}">${escHtml(d.open_label || 'OPEN APP →')}</a>`;
+    }
+    if (d.analysis_prompt) {
+      const qAttr = JSON.stringify(d.analysis_prompt).replace(/"/g, '&quot;');
+      inner += `<button type="button" class="btn-sm holo mono" onclick="askPreset(${qAttr})">🧠 ASK ${escHtml(ag.callsign)} TO BRIEF</button>`;
+    }
+    inner += `</div>`;
+    bubble.innerHTML = inner;
+    wrap.appendChild(bubble);
+    const prov = document.createElement('div');
+    prov.className = 'provenance mono';
+    prov.innerHTML = `
+      <span class="hi">🔌 Ghost-MCP: ${escHtml(toolName)}</span>
+      <span>${d.latency_ms || 0} ms</span>
+      <span>${d.wire_bytes || 0} B encrypted</span>
+      <span>0 Cloud Calls</span>
+    `;
+    wrap.appendChild(prov);
+    thread.appendChild(wrap);
+    scrollChatToBottom();
+  } catch (err) {
+    pending.remove();
+    appendMessage('error', `Ghost-MCP error: ${err}`);
   } finally {
     isBusy = false;
     if (btn) btn.disabled = false;
@@ -3604,6 +3680,26 @@ function openBotFlyout(agentId, anchorEl, pin = false) {
     ? ''
     : `<div class="fly-foot-link"><span class="mono" style="font-size:10px;">CLICK ICON TO TAG ${escHtml(tag.toUpperCase())}</span><button type="button" onclick="selectAgent('${escHtml(ag.id)}', true); closeFlyout();">${isSelected ? 'Direct mode active' : `Talk directly ↗`}</button></div>`;
 
+  const botSkills = (latestAppSkills || []).filter(s => ag.id === 'bifrost' ? true : s.assigned_bot === ag.id);
+  const skillsHtml = botSkills.length
+    ? `<div style="display:flex;flex-direction:column;gap:6px;padding:8px 9px;border-radius:10px;background:rgba(2,8,5,0.9);border:1px solid rgba(56,189,248,0.26);">
+        <div class="mono" style="font-size:9.5px;font-weight:800;color:#7dd3fc;letter-spacing:0.06em;">🔌 LIVE APP SKILLS (GHOST-MCP)</div>
+        ${botSkills.map(s => {
+          const runnable = (s.tools || []).filter(t => !t.requires_args).slice(0, 3);
+          const paramCount = (s.tools || []).filter(t => t.requires_args).length;
+          return `
+            <div style="display:flex;flex-direction:column;gap:4px;">
+              <div class="mono" style="font-size:10.5px;color:#e0f2fe;font-weight:700;">${escHtml(s.app_name)} ${s.version ? `<span style="color:#759685;">v${escHtml(s.version)}</span>` : ''} <span style="color:#84cc16;">(${(s.tools || []).length} tools)</span></div>
+              <div style="display:flex;gap:5px;flex-wrap:wrap;">
+                ${runnable.map(t => `<button type="button" class="btn-sm mono" style="padding:3px 7px;font-size:10px;" onclick="closeFlyout(); runDynamicMcpTool('${escHtml(s.peer_hash)}', '${escHtml(t.name)}', '${escHtml(ag.id)}')">▶ ${escHtml(t.name)}</button>`).join('')}
+                ${paramCount ? `<span class="mono" style="font-size:9.5px;color:#8ea99a;padding:3px 4px;">+${paramCount} parametric</span>` : ''}
+              </div>
+            </div>
+          `;
+        }).join('')}
+      </div>`
+    : '';
+
   fly.innerHTML = `
     <div class="fly-head">
       <div class="fly-avatar"><img src="${ag.icon}" alt="${escHtml(ag.callsign)}" /></div>
@@ -3613,6 +3709,7 @@ function openBotFlyout(agentId, anchorEl, pin = false) {
       </div>
     </div>
     <div class="fly-desc">${escHtml(ag.desc || '')}</div>
+    ${skillsHtml}
     <div class="fly-actions">
       ${primaryCta}
       ${toolsHtml ? `<div class="fly-row-btns">${toolsHtml}</div>` : ''}
@@ -3709,6 +3806,13 @@ function openNodeFlyout(idx, anchorEl, pin = false) {
     ? `<button type="button" onclick="closeFlyout(); document.getElementById('omni-input').focus();">Focus AI Chat ↗</button>`
     : `<a href="bifrost://${escHtml(dest)}/">Open App ↗</a>`;
 
+  const nodeSkill = (latestAppSkills || []).find(s => (s.peer_hash || '').toLowerCase() === (p.hash || '').toLowerCase());
+  const nodeSkillHtml = nodeSkill
+    ? `<div class="mono" style="font-size:10.5px;padding:6px 8px;border-radius:8px;background:rgba(56,189,248,0.10);border:1px solid rgba(56,189,248,0.34);color:#bae6fd;">
+        🔌 Ghost-MCP · <strong>${(nodeSkill.tools || []).length} live tools</strong> → Attached to <strong style="color:#bef264;">@${escHtml(nodeSkill.assigned_bot.toUpperCase())}</strong>
+      </div>`
+    : '';
+
   fly.innerHTML = `
     <div class="fly-head">
       <div class="fly-avatar">${meta.iconHtml}</div>
@@ -3718,6 +3822,7 @@ function openNodeFlyout(idx, anchorEl, pin = false) {
       </div>
     </div>
     <div class="fly-desc">${escHtml(meta.desc)}</div>
+    ${nodeSkillHtml}
     <div class="fly-stats mono">
       <div class="fly-stat"><div class="fly-stat-lbl">REQS</div><div class="fly-stat-val">${p.requests}</div></div>
       <div class="fly-stat"><div class="fly-stat-lbl">WIRE</div><div class="fly-stat-val">${(p.wire_bytes / 1024).toFixed(1)} KB</div></div>
@@ -4277,6 +4382,7 @@ async function refreshPeers() {
     const relayHealth = d.relay_health || [];
     latestRelayHealth = relayHealth;
     latestBridges = d.bridges || [];
+    latestAppSkills = d.app_skills || [];
     latestSituation = d.situation || null;
     latestBookmarks = d.bookmarks || [];
     renderBridgesList(latestBridges);
