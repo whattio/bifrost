@@ -1531,6 +1531,16 @@ pub const HOME_HTML: &str = r##"<!DOCTYPE html>
 
       <!-- TAB 1: OVERVIEW & RELAYS -->
       <div class="insp-pane active" id="insp-pane-overview">
+        <div class="peer-card" id="offline-mode-card" style="border-color:rgba(56,189,248,0.38);">
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;">
+            <div>
+              <div class="mono" style="font-size:11px;font-weight:800;color:#bae6fd;">🛡️ OFFLINE / AIR-GAP MODE</div>
+              <div style="font-size:11.5px;color:var(--muted);margin-top:2px;" id="offline-mode-desc">Online — direct relays &amp; Port-443 Travel Bridges active.</div>
+            </div>
+            <button type="button" class="btn-sm holo mono" id="offline-mode-btn" onclick="toggleOfflineMode()">✈ GO OFFLINE</button>
+          </div>
+        </div>
+
         <div class="kv-grid">
           <div class="kv-box">
             <div class="kv-lbl">Mesh Relays</div>
@@ -1562,6 +1572,17 @@ pub const HOME_HTML: &str = r##"<!DOCTYPE html>
             <button type="submit" class="btn-sm mono">＋ CONNECT</button>
           </form>
           <div id="relay-msg" class="mono" style="font-size:10.5px;color:var(--muted);"></div>
+        </div>
+
+        <div class="peer-card" id="brains-fleet-card" style="border-color:rgba(192,132,252,0.42);">
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;">
+            <div class="mono" style="font-size:11px;font-weight:800;color:#d8b4fe;">🧠 AI BRAIN FLEET (ALPHA · BRAVO · CHARLIE · DELTA)</div>
+            <button type="button" class="btn-sm holo mono" id="brain-auto-btn" onclick="preferBrain('auto')">⚡ AUTO-ROUTE</button>
+          </div>
+          <div style="font-size:11.5px;color:var(--muted);line-height:1.45;">
+            Auto-routes to your local Home Suitcase brain first and fails over seamlessly across Ventuno Q / MIMIR brains on the mesh.
+          </div>
+          <div id="brains-fleet-list" style="display:flex;flex-direction:column;gap:6px;font-size:11.5px;color:var(--muted);">Scanning for Ventuno Q / MIMIR brains...</div>
         </div>
 
         <div class="peer-card" id="travel-bridge-card" style="border-color:rgba(132,204,22,0.42);">
@@ -2080,6 +2101,8 @@ let latestPeers = [];
 let latestSituation = null;
 let latestRelayHealth = [];
 let latestBridges = [];
+let latestBrains = [];
+let latestOfflineMode = false;
 let latestAppSkills = [];
 let latestBookmarks = [];
 let lastUserPrompt = '';
@@ -2193,7 +2216,7 @@ function renderStarterPrompts() {
   const row = document.getElementById('prompts-row');
   if (!row) return;
   const code = latestSituation && latestSituation.code;
-  if (code === 'relays_unreachable' || code === 'setup_needed') {
+  if (code === 'relays_unreachable' || code === 'setup_needed' || code === 'offline_manual') {
     row.innerHTML = `
       <button type="button" class="prompt-chip" onclick="openInspector('guide')">🧭 How BIFROST works</button>
       <a class="prompt-chip" style="text-decoration:none;" href="bifrost://home/usb-vault">🔑 Open Offline USB Vault</a>
@@ -2679,8 +2702,11 @@ function appendMessage(role, content, meta = null) {
     const delChip = delNames
       ? `<span style="color:#7dd3fc;border-color:rgba(56,189,248,0.42);background:rgba(56,189,248,0.10);">⚡ Ghost-MCP Team: ${escHtml(delNames)}</span>`
       : '';
+    const brainLabel = meta.brain_callsign ? `${meta.brain_callsign} · ` : '';
+    const failChip = meta.failover ? `<span style="color:#fcd34d;border-color:rgba(245,158,11,0.4);">↻ Failover</span>` : '';
     prov.innerHTML = `
-      <span class="hi">⚡ ${escHtml(meta.model || llmModel)} · Ventuno Q 40 TOPS NPU</span>
+      <span class="hi">⚡ ${escHtml(brainLabel)}${escHtml(meta.model || llmModel)}</span>
+      ${failChip}
       ${delChip}
       ${tps}
       ${sec}
@@ -2708,7 +2734,15 @@ function appendGuidanceReply(d) {
   let bodyHtml = escHtml((d && d.error) || 'No local Sovereign AI peer is online on your mesh right now.');
   let actionsHtml = '';
 
-  if (reason === 'ai_auth_required') {
+  if (reason === 'offline_manual') {
+    headline = 'BIFROST is in Offline / Air-Gap Mode';
+    bodyHtml = 'Remote relays and Port-443 Travel Bridges are paused so zero packets leave this device. Your <strong>USB Vault</strong>, <strong>Ghost Map</strong>, <strong>QR Tags</strong>, and <strong>Local Sandbox DPP</strong> are ready right now.';
+    actionsHtml = `
+      <button type="button" class="sit-btn primary" onclick="toggleOfflineMode(false)">📡 Go Online &amp; Reconnect</button>
+      <a class="sit-btn amber" href="bifrost://home/usb-vault">🔑 Open USB Vault</a>
+      <a class="sit-btn holo" href="ironpass://local-demo/dpp/battery-01">📜 Local Sandbox DPP</a>
+    `;
+  } else if (reason === 'ai_auth_required') {
     const keyInputId = 'chat-llm-key-' + Date.now();
     const keyMsgId = 'chat-llm-msg-' + Date.now();
     headline = 'Your Local AI is online — enter its API Key to chat';
@@ -3403,6 +3437,78 @@ async function reprobeRelays() {
   if (sitBtn) { sitBtn.disabled = false; sitBtn.textContent = '↻ Re-test Relays'; }
 }
 
+async function toggleOfflineMode(forceVal) {
+  const next = typeof forceVal === 'boolean' ? forceVal : !latestOfflineMode;
+  const btn = document.getElementById('offline-mode-btn');
+  if (btn) { btn.disabled = true; btn.textContent = next ? 'Switching Offline...' : 'Reconnecting...'; }
+  try {
+    await fetch(`/api/mode/offline?enabled=${next ? '1' : '0'}&_t=${Date.now()}`);
+  } catch (_) {}
+  await refreshPeers();
+  if (btn) btn.disabled = false;
+}
+
+async function renameBrainCallsign(hash, callsign, idx) {
+  try {
+    const params = new URLSearchParams({ hash, callsign, _t: String(Date.now()) });
+    await fetch(`/api/brains/save?${params.toString()}`);
+    await refreshPeers();
+    if (typeof idx === 'number') {
+      const orb = document.querySelector(`#rail-nodes .rail-orb[data-node-idx="${idx}"]`);
+      if (orb) openNodeFlyout(idx, orb, true);
+    }
+  } catch (e) { console.warn('renameBrainCallsign error', e); }
+}
+
+async function preferBrain(hash, idx) {
+  try {
+    await fetch(`/api/brains/prefer?hash=${encodeURIComponent(hash || 'auto')}&_t=${Date.now()}`);
+    await refreshPeers();
+    if (typeof idx === 'number') {
+      const orb = document.querySelector(`#rail-nodes .rail-orb[data-node-idx="${idx}"]`);
+      if (orb) openNodeFlyout(idx, orb, true);
+    }
+  } catch (e) { console.warn('preferBrain error', e); }
+}
+
+function renderBrainsFleet(brains) {
+  const el = document.getElementById('brains-fleet-list');
+  if (!el) return;
+  const list = Array.isArray(brains) ? brains : [];
+  if (!list.length) {
+    el.innerHTML = '<div class="mono" style="font-size:11px;color:var(--muted);">No Ventuno Q / MIMIR AI Brains discovered yet.</div>';
+    return;
+  }
+  el.innerHTML = list.map(b => {
+    const tagCol = b.active ? '#bef264' : '#94a3b8';
+    const badges = [
+      b.home ? '<span class="sit-scope mono" style="color:#6ee7b7;border-color:rgba(16,185,129,0.4);">HOME</span>' : '',
+      b.preferred ? '<span class="sit-scope mono" style="color:#fcd34d;border-color:rgba(245,158,11,0.45);">★ PINNED</span>' : '',
+    ].join(' ');
+    return `
+      <div style="display:flex;flex-direction:column;gap:5px;padding:8px 10px;border-radius:9px;background:rgba(2,8,5,0.9);border:1px solid ${b.active ? 'rgba(192,132,252,0.42)' : 'rgba(148,198,168,0.18)'};">
+        <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;">
+          <span class="sit-relay-left">
+            <span class="sit-dot ${b.active ? 'ok' : 'fail'}"></span>
+            <strong class="mono" style="color:#fff;font-size:12px;">${escHtml(b.callsign)}</strong>
+            ${badges}
+          </span>
+          <span class="mono" style="font-size:10px;font-weight:800;color:${tagCol};">${b.active ? 'ONLINE' : 'OFFLINE'}</span>
+        </div>
+        <div class="mono" style="font-size:10.5px;color:#8ea99a;">${escHtml(b.model)} · ${escHtml(b.role)} · ${escHtml(b.hash.slice(0, 10))}…</div>
+        <div style="display:flex;gap:5px;flex-wrap:wrap;">
+          ${b.preferred
+            ? `<button type="button" class="btn-sm holo mono" onclick="preferBrain('auto')">⚡ USE AUTO-ROUTE</button>`
+            : `<button type="button" class="btn-sm mono" onclick="preferBrain('${escHtml(b.hash)}')">★ PIN ${escHtml(b.callsign)}</button>`}
+          ${['ALPHA', 'BRAVO', 'CHARLIE', 'DELTA'].filter(c => c !== b.callsign).map(c =>
+            `<button type="button" class="btn-sm holo mono" style="padding:3px 7px;font-size:9.5px;" onclick="renameBrainCallsign('${escHtml(b.hash)}', '${c}')">${c}</button>`
+          ).join('')}
+        </div>
+      </div>
+    `;
+  }).join('');
+}
+
 function renderSituationCard(sit, relayHealth) {
   const card = document.getElementById('situation-card');
   if (!card || !sit) return;
@@ -3443,7 +3549,20 @@ function renderSituationCard(sit, relayHealth) {
     }
   };
 
-  if (code === 'checking') {
+  if (code === 'offline_manual') {
+    card.className = 'situation-card tone-info';
+    if (eyebrow) eyebrow.textContent = 'OFFLINE / AIR-GAP MODE · LOCAL WORKSPACE';
+    if (title) title.textContent = 'Running strictly offline — zero outbound traffic';
+    if (body) body.innerHTML = 'Remote relays and Port-443 Travel Bridges are paused. Your <strong>USB Vault</strong>, <strong>Ghost Map</strong>, <strong>QR Tags</strong>, and <strong>Local Sandbox DPP</strong> work 100% locally right now.';
+    if (relaysBox) relaysBox.style.display = 'none';
+    if (actions) actions.innerHTML = `
+      <button type="button" class="sit-btn primary" onclick="toggleOfflineMode(false)">📡 Go Online</button>
+      <a class="sit-btn amber" href="bifrost://home/usb-vault">🔑 Open USB Vault</a>
+      <a class="sit-btn holo" href="bifrost://home/ghost-map">🗺️ Ghost Map</a>
+      <a class="sit-btn" href="ironpass://local-demo/dpp/battery-01">📜 Sandbox DPP</a>
+    `;
+    if (omniHint) omniHint.innerHTML = 'Offline Air-Gap Mode · Click <strong>Go Online</strong> whenever you want to reconnect your mesh.';
+  } else if (code === 'checking') {
     card.className = 'situation-card tone-info';
     if (eyebrow) eyebrow.textContent = 'CHECKING YOUR CONNECTION';
     if (title) title.textContent = 'Testing your saved Reticulum relays...';
@@ -3733,6 +3852,20 @@ function describePeerNode(p) {
     '7c59bece4ec5f6e0dd1a063eca029b30': { label: 'Ventuno Q NPU', role: '40 TOPS Local AI Brain', desc: 'Runs Qwen3-4B inference 100% locally on Snapdragon NPU over encrypted Reticulum.', col: '#c084fc', glow: 'rgba(192,132,252,0.45)', iconHtml: '<svg width="20" height="20" viewBox="0 0 36 36" fill="none"><polygon points="18,3 30,10 30,26 18,33 6,26 6,10" stroke="#c084fc" stroke-width="2.4" fill="rgba(168,85,247,0.2)"/><circle cx="18" cy="18" r="4.5" fill="#bef264"/></svg>', kind: 'npu' },
   }[hash];
 
+  const brainMatch = (latestBrains || []).find(b => (b.hash || '').toLowerCase() === hash);
+  if (brainMatch) {
+    return {
+      label: `${brainMatch.callsign} · AI Brain`,
+      role: `${brainMatch.role || 'Ventuno Q NPU'} (${brainMatch.model})`,
+      desc: `Sovereign local AI brain (${brainMatch.specialty}) running over encrypted Reticulum${brainMatch.home ? ' · Home Suitcase Brain' : ''}${brainMatch.preferred ? ' · Pinned Primary' : ''}.`,
+      col: '#c084fc',
+      glow: 'rgba(192,132,252,0.45)',
+      iconHtml: '<svg width="20" height="20" viewBox="0 0 36 36" fill="none"><polygon points="18,3 30,10 30,26 18,33 6,26 6,10" stroke="#c084fc" stroke-width="2.4" fill="rgba(168,85,247,0.2)"/><circle cx="18" cy="18" r="4.5" fill="#bef264"/></svg>',
+      kind: 'npu',
+      brain: brainMatch,
+      saved,
+    };
+  }
   if (known) {
     return { ...known, label: saved ? saved.label : known.label, saved };
   }
@@ -3797,7 +3930,16 @@ function openNodeFlyout(idx, anchorEl, pin = false) {
   fly.style.setProperty('--fly-glow', meta.glow);
 
   const pinButtonHtml = meta.kind === 'npu'
-    ? `<button type="button" class="fly-cta" onclick="closeFlyout(); openInspector('security');">🔑 Local AI Key &amp; Reasoning Settings</button>`
+    ? (meta.brain
+        ? `${meta.brain.preferred
+              ? `<button type="button" class="fly-cta" onclick="preferBrain('auto', ${idx})">★ Pinned Primary (Switch to Auto-Route)</button>`
+              : `<button type="button" class="fly-cta primary" onclick="preferBrain('${escHtml(p.hash)}', ${idx})">★ Pin ${escHtml(meta.brain.callsign)} as Primary Brain</button>`}
+           <div class="fly-row-btns" style="margin-top:2px;">
+             ${['ALPHA', 'BRAVO', 'CHARLIE', 'DELTA'].map(c =>
+               `<button type="button" class="btn-sm ${meta.brain.callsign === c ? '' : 'holo'} mono" style="padding:4px 6px;font-size:10px;" onclick="renameBrainCallsign('${escHtml(p.hash)}', '${c}', ${idx})">${c}</button>`
+             ).join('')}
+           </div>`
+        : `<button type="button" class="fly-cta" onclick="closeFlyout(); openInspector('security');">🔑 Local AI Key &amp; Reasoning Settings</button>`)
     : `<button type="button" class="fly-cta ${isPinnedOnLeft ? '' : 'primary'}" onclick="toggleBookmarkPin('${escHtml(meta.label)}', '${escHtml(fullUri)}', '${escHtml(pinIcon)}', ${idx})">
         ${isPinnedOnLeft ? '✓ On Left App Bar (Click to Unpin)' : '＋ Pin to Left App Bar'}
       </button>`;
@@ -4382,10 +4524,24 @@ async function refreshPeers() {
     const relayHealth = d.relay_health || [];
     latestRelayHealth = relayHealth;
     latestBridges = d.bridges || [];
+    latestBrains = d.brains || [];
+    latestOfflineMode = Boolean(d.offline_mode);
     latestAppSkills = d.app_skills || [];
     latestSituation = d.situation || null;
     latestBookmarks = d.bookmarks || [];
     renderBridgesList(latestBridges);
+    renderBrainsFleet(latestBrains);
+    const offBtn = document.getElementById('offline-mode-btn');
+    const offDesc = document.getElementById('offline-mode-desc');
+    if (offBtn) {
+      offBtn.textContent = latestOfflineMode ? '📡 GO ONLINE' : '✈ GO OFFLINE';
+      offBtn.className = latestOfflineMode ? 'btn-sm mono' : 'btn-sm holo mono';
+    }
+    if (offDesc) {
+      offDesc.textContent = latestOfflineMode
+        ? 'Air-Gap Active — remote relays & Port-443 bridges paused (local tools & home brain only).'
+        : 'Online — direct relays & Port-443 Travel Bridges active.';
+    }
     const keyChip = document.getElementById('llm-key-chip');
     if (keyChip) {
       if (d.llm_key_configured) {
@@ -4546,10 +4702,16 @@ async function refreshPeers() {
     const chip = document.getElementById('npu-chip');
     const txt = document.getElementById('npu-status-text');
     const bridgeTag = sit.bridge_active ? ' · 443 Bridge' : '';
+    const brainTag = sit.active_brains > 1
+      ? `${sit.active_brains} Brains (${sit.primary_brain || 'AUTO'})`
+      : (sit.primary_brain ? `${sit.primary_brain} Ready` : 'AI Ready');
     if (chip && txt) {
-      if (sit.code === 'ready') {
+      if (sit.code === 'offline_manual') {
+        chip.className = 'status-chip mesh';
+        txt.textContent = 'Offline Mode · Air-Gap (Local Only)';
+      } else if (sit.code === 'ready') {
         chip.className = 'status-chip online';
-        txt.textContent = `Connected${bridgeTag} · ${peers.length} Nodes · AI Ready`;
+        txt.textContent = `Connected${bridgeTag} · ${brainTag} · ${peers.length} Nodes`;
       } else if (sit.code === 'mesh_no_ai') {
         chip.className = 'status-chip mesh';
         txt.textContent = `Mesh Online${bridgeTag} · ${peers.length} Nodes (AI Offline)`;

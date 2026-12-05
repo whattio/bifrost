@@ -9,6 +9,7 @@
 //! - Local Rust verification of Ed25519-signed EU ESPR DPPs & hash-chained GS1 EPCIS 2.0 Ledgers
 //! - Optional local Sovereign AI Omnibox backed by any OpenAI-compatible NPU/Ollama/llama.cpp peer
 
+mod brains;
 mod bridge;
 mod cache;
 mod contacts;
@@ -1017,24 +1018,35 @@ fn spawn_mesh_handler(
                 let relays = client.configured_peers().await;
                 let snap = ctx.relay_health.read().await.clone();
                 let bridges = ctx.bridge_mgr.status_list().await;
+                let brain_cfg = brains::load_registry();
+                let live_brains = brains::resolve_live_brains(
+                    &peers,
+                    &brain_cfg,
+                    ctx.llm_hash.as_deref(),
+                    &ctx.llm_model,
+                );
+                let active_brains_count = live_brains.iter().filter(|b| b.active).count();
+                let primary_brain_callsign = live_brains
+                    .iter()
+                    .find(|b| b.active)
+                    .map(|b| b.callsign.clone());
                 let active_bridge = bridges
                     .iter()
                     .find(|b| b.state == "connected" || b.state == "connected_external");
-                let ai_online = detected_llm
-                    .as_ref()
-                    .map(|lh| {
-                        peers
-                            .iter()
-                            .any(|p| p.active && (&p.hash == lh || p.alias.to_lowercase().contains("npu") || p.alias.to_lowercase().contains("llm")))
-                    })
-                    .unwrap_or(false);
+                let ai_online = active_brains_count > 0;
                 let mut situation = compute_situation_json(&relays, &snap, &peers, ai_online);
                 if let Some(obj) = situation.as_object_mut() {
+                    if brain_cfg.offline_mode {
+                        obj.insert("code".into(), serde_json::json!("offline_manual"));
+                    }
+                    obj.insert("offline_mode".into(), serde_json::json!(brain_cfg.offline_mode));
                     obj.insert("bridge_active".into(), serde_json::json!(active_bridge.is_some()));
                     obj.insert(
                         "bridge_label".into(),
                         serde_json::json!(active_bridge.map(|b| b.label.clone())),
                     );
+                    obj.insert("active_brains".into(), serde_json::json!(active_brains_count));
+                    obj.insert("primary_brain".into(), serde_json::json!(primary_brain_callsign));
                 }
                 let lan_devices = ctx.lan_scout.list_active();
                 let app_skills = ctx.app_skills.read().await.clone();
@@ -1054,6 +1066,9 @@ fn spawn_mesh_handler(
                     "relays": relays,
                     "relay_health": snap.results,
                     "bridges": bridges,
+                    "brains": live_brains,
+                    "offline_mode": brain_cfg.offline_mode,
+                    "preferred_brain_hash": brain_cfg.preferred_hash,
                     "app_skills": app_skills,
                     "situation": situation,
                     "allow_hashes": ctx.allow_label,
@@ -1066,6 +1081,92 @@ fn spawn_mesh_handler(
                     "peers": peers,
                 });
                 responder.respond(json_response(StatusCode::OK, payload.to_string()));
+                return;
+            }
+            if path == "/api/brains/save" || path.starts_with("/api/brains/save?") {
+                let q = path.split_once('?').map(|(_, q)| q).unwrap_or("");
+                let hash = parse_query_param(q, "hash").unwrap_or_default();
+                let callsign = parse_query_param(q, "callsign").unwrap_or_default();
+                let model = parse_query_param(q, "model");
+                let specialty = parse_query_param(q, "specialty");
+                let role = parse_query_param(q, "role");
+                let home = parse_query_param(q, "home").map(|v| v == "1" || v == "true");
+                match brains::upsert_brain(
+                    &hash,
+                    &callsign,
+                    model.as_deref(),
+                    specialty.as_deref(),
+                    role.as_deref(),
+                    home,
+                ) {
+                    Ok(cfg) => {
+                        let peers = client.list_peers().await;
+                        let live = brains::resolve_live_brains(&peers, &cfg, ctx.llm_hash.as_deref(), &ctx.llm_model);
+                        responder.respond(json_response(
+                            StatusCode::OK,
+                            serde_json::json!({ "ok": true, "brains": live }).to_string(),
+                        ));
+                    }
+                    Err(e) => responder.respond(json_response(
+                        StatusCode::BAD_REQUEST,
+                        serde_json::json!({ "ok": false, "error": e }).to_string(),
+                    )),
+                }
+                return;
+            }
+            if path == "/api/brains/prefer" || path.starts_with("/api/brains/prefer?") {
+                let hash = path
+                    .split_once('?')
+                    .and_then(|(_, q)| parse_query_param(q, "hash"))
+                    .unwrap_or_default();
+                let pref_opt = if hash.trim().is_empty() || hash.eq_ignore_ascii_case("auto") {
+                    None
+                } else {
+                    Some(hash.as_str())
+                };
+                match brains::set_preferred_brain(pref_opt) {
+                    Ok(cfg) => {
+                        let peers = client.list_peers().await;
+                        let live = brains::resolve_live_brains(&peers, &cfg, ctx.llm_hash.as_deref(), &ctx.llm_model);
+                        responder.respond(json_response(
+                            StatusCode::OK,
+                            serde_json::json!({ "ok": true, "preferred_brain_hash": cfg.preferred_hash, "brains": live }).to_string(),
+                        ));
+                    }
+                    Err(e) => responder.respond(json_response(
+                        StatusCode::BAD_REQUEST,
+                        serde_json::json!({ "ok": false, "error": e }).to_string(),
+                    )),
+                }
+                return;
+            }
+            if path == "/api/mode/offline" || path.starts_with("/api/mode/offline?") {
+                let enabled = path
+                    .split_once('?')
+                    .and_then(|(_, q)| parse_query_param(q, "enabled"))
+                    .map(|v| v == "1" || v == "true")
+                    .unwrap_or(false);
+                let _ = brains::set_offline_mode(enabled);
+                if enabled {
+                    ctx.bridge_mgr.stop_all();
+                } else {
+                    let snap = run_relay_health_probe(&client, &ctx.relay_health, true).await;
+                    let reachable = snap.results.iter().filter(|r| r.reachable).count();
+                    let peers_now = client.list_peers().await;
+                    if reachable == 0 && peers_now.is_empty() {
+                        for b in bridge::load_bridges().into_iter().filter(|b| b.auto_connect) {
+                            if let Ok(st) = ctx.bridge_mgr.start_bridge(&b.id).await {
+                                client.connect_peer(&st.local_addr).await;
+                                let _ = run_relay_health_probe(&client, &ctx.relay_health, false).await;
+                                break;
+                            }
+                        }
+                    }
+                }
+                responder.respond(json_response(
+                    StatusCode::OK,
+                    serde_json::json!({ "ok": true, "offline_mode": enabled }).to_string(),
+                ));
                 return;
             }
             if path == "/api/mcp/discover" || path.starts_with("/api/mcp/discover?") {
@@ -1740,6 +1841,31 @@ fn spawn_mesh_handler(
                         sys_prompt.push_str("\n\n[LIVE MESH TELEMETRY — REAL MEASUREMENTS]: ");
                         sys_prompt.push_str(&live_ctx);
                     }
+                    let brain_cfg_prompt = brains::load_registry();
+                    let peers_prompt = client.list_peers().await;
+                    let fleet_brains = brains::resolve_live_brains(
+                        &peers_prompt,
+                        &brain_cfg_prompt,
+                        ctx.llm_hash.as_deref(),
+                        &ctx.llm_model,
+                    );
+                    if !fleet_brains.is_empty() {
+                        let blines: Vec<String> = fleet_brains
+                            .iter()
+                            .map(|b| {
+                                format!(
+                                    "{} ({}, model={}, specialty={}, {})",
+                                    b.callsign,
+                                    if b.active { "ONLINE" } else { "OFFLINE" },
+                                    b.model,
+                                    b.specialty,
+                                    if b.home { "HOME-SUITCASE" } else if b.preferred { "PINNED" } else { "PEER" }
+                                )
+                            })
+                            .collect();
+                        sys_prompt.push_str("\n\n[ACTIVE AI BRAIN FLEET]: ");
+                        sys_prompt.push_str(&blines.join(" | "));
+                    }
                     let skills_now = ctx.app_skills.read().await.clone();
                     if let Some(skills_line) = ghost_tools::format_skills_for_prompt(&skills_now, &agent) {
                         sys_prompt.push_str("\n\n");
@@ -1767,32 +1893,41 @@ fn spawn_mesh_handler(
                     );
                 }
 
-                let target_hash_opt = {
-                    let peers = client.list_peers().await;
-                    if let Some(ref pinned) = ctx.llm_hash {
-                        Some(pinned.clone())
-                    } else {
-                        peers
-                            .iter()
-                            .find(|p| {
-                                let a = p.alias.to_lowercase();
-                                a.contains("npu") || a.contains("llm") || a.contains("ollama")
-                            })
-                            .map(|p| p.hash.clone())
-                    }
+                let brain_cfg = brains::load_registry();
+                let peers_for_ai = client.list_peers().await;
+                let live_brains = brains::resolve_live_brains(
+                    &peers_for_ai,
+                    &brain_cfg,
+                    ctx.llm_hash.as_deref(),
+                    &ctx.llm_model,
+                );
+                let candidate_brains: Vec<brains::LiveBrainView> = if brain_cfg.offline_mode {
+                    // In strict Offline / Air-Gap Mode, ONLY allow a locally attached Home Suitcase Brain
+                    live_brains.into_iter().filter(|b| b.active && b.home).collect()
+                } else {
+                    live_brains.into_iter().filter(|b| b.active).collect()
                 };
 
-                let Some(target_hash) = target_hash_opt else {
+                if candidate_brains.is_empty() {
+                    if brain_cfg.offline_mode {
+                        let out = serde_json::json!({
+                            "ok": false,
+                            "reason": "offline_manual",
+                            "error": "BIFROST is in Offline / Air-Gap Mode and no local Home Suitcase Brain is connected. Switch back Online or use your offline tools (USB Vault, Ghost Map, QR Tags).",
+                            "technical": "offline_mode=true in ~/.config/bifrost/brains.json; remote AI brains are paused.",
+                        });
+                        responder.respond(json_response(StatusCode::SERVICE_UNAVAILABLE, out.to_string()));
+                        return;
+                    }
                     let relays = client.configured_peers().await;
-                    let peers = client.list_peers().await;
                     let snap = ctx.relay_health.read().await.clone();
-                    let situation = compute_situation_json(&relays, &snap, &peers, false);
+                    let situation = compute_situation_json(&relays, &snap, &peers_for_ai, false);
                     let sit_code = situation["code"].as_str().unwrap_or("mesh_no_ai");
                     let friendly = match sit_code {
                         "setup_needed" => "No Reticulum relay is connected yet. Pair this device or add a relay to reach your local AI.",
                         "relays_unreachable" => "Your saved relays aren't reachable from this network right now, so local AI can't be reached. Offline tools (USB Vault, Ghost Map, QR Tags) are ready to use.",
                         "relay_listening" => "Your relay is connected, but no Ghost nodes or AI servers have announced yet.",
-                        _ => "Your Ghost mesh is online, but no local Sovereign AI peer (Ventuno Q / MIMIR) is currently active on this mesh.",
+                        _ => "Your Ghost mesh is online, but no local Sovereign AI Brain (Ventuno Q / MIMIR) is currently active on this mesh.",
                     };
                     let out = serde_json::json!({
                         "ok": false,
@@ -1804,15 +1939,7 @@ fn spawn_mesh_handler(
                     });
                     responder.respond(json_response(StatusCode::SERVICE_UNAVAILABLE, out.to_string()));
                     return;
-                };
-
-                let upstream_payload = serde_json::json!({
-                    "model": model,
-                    "messages": messages,
-                    "max_tokens": if enable_thinking { 1024 } else { 512 },
-                    "temperature": 0.6,
-                    "chat_template_kwargs": { "enable_thinking": enable_thinking }
-                });
+                }
 
                 let mut rns_hdrs = HashMap::new();
                 rns_hdrs.insert("content-type".into(), "application/json".into());
@@ -1821,87 +1948,111 @@ fn spawn_mesh_handler(
                     rns_hdrs.insert("authorization".into(), format!("Bearer {key}"));
                 }
 
-                match client
-                    .request(
-                        &target_hash,
-                        "POST",
-                        "/v1/chat/completions",
-                        rns_hdrs,
-                        upstream_payload.to_string().into_bytes(),
-                        Duration::from_secs(90),
-                    )
-                    .await
-                {
-                    Ok(resp) => {
-                        let latency_ms = (t0.elapsed().as_secs_f64() * 1000.0 * 10.0).round() / 10.0;
-                        if resp.status < 200 || resp.status >= 300 {
-                            let err_txt = String::from_utf8_lossy(&resp.body).to_string();
-                            let out = if resp.status == 401 || resp.status == 403 {
-                                serde_json::json!({
-                                    "ok": false,
-                                    "reason": "ai_auth_required",
-                                    "status": resp.status,
-                                    "error": "Your local Sovereign AI server requires an API key to chat.",
-                                    "technical": format!("Local AI peer returned HTTP {}: {}", resp.status, err_txt),
-                                })
-                            } else {
-                                serde_json::json!({
-                                    "ok": false,
-                                    "status": resp.status,
-                                    "error": format!("Local AI peer returned HTTP {}: {}", resp.status, err_txt),
-                                })
-                            };
-                            responder.respond(json_response(StatusCode::BAD_GATEWAY, out.to_string()));
-                            return;
-                        }
-                        let parsed: serde_json::Value = match serde_json::from_slice(&resp.body) {
-                            Ok(v) => v,
-                            Err(e) => {
-                                let out = serde_json::json!({
-                                    "ok": false,
-                                    "error": format!("Invalid JSON from AI peer: {e}"),
-                                });
+                let mut last_err = String::new();
+                for (attempt_idx, chosen_brain) in candidate_brains.iter().enumerate() {
+                    let use_model = if chosen_brain.model.is_empty() {
+                        model.clone()
+                    } else {
+                        chosen_brain.model.clone()
+                    };
+                    let upstream_payload = serde_json::json!({
+                        "model": use_model,
+                        "messages": messages,
+                        "max_tokens": if enable_thinking { 1024 } else { 512 },
+                        "temperature": 0.6,
+                        "chat_template_kwargs": { "enable_thinking": enable_thinking }
+                    });
+
+                    match client
+                        .request(
+                            &chosen_brain.hash,
+                            "POST",
+                            "/v1/chat/completions",
+                            rns_hdrs.clone(),
+                            upstream_payload.to_string().into_bytes(),
+                            Duration::from_secs(90),
+                        )
+                        .await
+                    {
+                        Ok(resp) => {
+                            let latency_ms = (t0.elapsed().as_secs_f64() * 1000.0 * 10.0).round() / 10.0;
+                            if resp.status < 200 || resp.status >= 300 {
+                                let err_txt = String::from_utf8_lossy(&resp.body).to_string();
+                                let out = if resp.status == 401 || resp.status == 403 {
+                                    serde_json::json!({
+                                        "ok": false,
+                                        "reason": "ai_auth_required",
+                                        "brain_callsign": chosen_brain.callsign,
+                                        "status": resp.status,
+                                        "error": format!("AI Brain {} requires an API key to chat.", chosen_brain.callsign),
+                                        "technical": format!("Local AI peer ({}) returned HTTP {}: {}", chosen_brain.callsign, resp.status, err_txt),
+                                    })
+                                } else {
+                                    serde_json::json!({
+                                        "ok": false,
+                                        "brain_callsign": chosen_brain.callsign,
+                                        "status": resp.status,
+                                        "error": format!("AI Brain {} returned HTTP {}: {}", chosen_brain.callsign, resp.status, err_txt),
+                                    })
+                                };
                                 responder.respond(json_response(StatusCode::BAD_GATEWAY, out.to_string()));
                                 return;
                             }
-                        };
+                            let parsed: serde_json::Value = match serde_json::from_slice(&resp.body) {
+                                Ok(v) => v,
+                                Err(e) => {
+                                    let out = serde_json::json!({
+                                        "ok": false,
+                                        "error": format!("Invalid JSON from AI Brain {}: {e}", chosen_brain.callsign),
+                                    });
+                                    responder.respond(json_response(StatusCode::BAD_GATEWAY, out.to_string()));
+                                    return;
+                                }
+                            };
 
-                        let msg_obj = &parsed["choices"][0]["message"];
-                        let raw_content = msg_obj["content"].as_str().unwrap_or("");
-                        let reasoning_field = msg_obj["reasoning_content"]
-                            .as_str()
-                            .map(|s| s.trim().to_string())
-                            .filter(|s| !s.is_empty());
-                        let (reply, inline_think) = split_think_blocks(raw_content);
-                        let thinking = reasoning_field.or(inline_think);
-                        let resp_model = parsed["model"].as_str().unwrap_or(&model);
-                        let tok_per_sec = parsed["timings"]["predicted_per_second"]
-                            .as_f64()
-                            .map(|v| (v * 10.0).round() / 10.0);
+                            let msg_obj = &parsed["choices"][0]["message"];
+                            let raw_content = msg_obj["content"].as_str().unwrap_or("");
+                            let reasoning_field = msg_obj["reasoning_content"]
+                                .as_str()
+                                .map(|s| s.trim().to_string())
+                                .filter(|s| !s.is_empty());
+                            let (reply, inline_think) = split_think_blocks(raw_content);
+                            let thinking = reasoning_field.or(inline_think);
+                            let resp_model = parsed["model"].as_str().unwrap_or(&use_model);
+                            let tok_per_sec = parsed["timings"]["predicted_per_second"]
+                                .as_f64()
+                                .map(|v| (v * 10.0).round() / 10.0);
 
-                        let out = serde_json::json!({
-                            "ok": true,
-                            "agent": agent,
-                            "delegated": delegated_bots,
-                            "reply": reply,
-                            "thinking": thinking,
-                            "model": resp_model,
-                            "dest_hash": resp.dest_hash,
-                            "wire_bytes": resp.wire_bytes,
-                            "chunks_cht2": resp.chunks_rx,
-                            "latency_ms": latency_ms,
-                            "tok_per_sec": tok_per_sec,
-                        });
-                        responder.respond(json_response(StatusCode::OK, out.to_string()));
-                    }
-                    Err(e) => {
-                        let out = serde_json::json!({
-                            "ok": false,
-                            "error": format!("Reticulum link to AI peer ({target_hash}) failed: {e}"),
-                        });
-                        responder.respond(json_response(StatusCode::BAD_GATEWAY, out.to_string()));
+                            let out = serde_json::json!({
+                                "ok": true,
+                                "agent": agent,
+                                "brain_callsign": chosen_brain.callsign,
+                                "brain_role": chosen_brain.role,
+                                "failover": attempt_idx > 0,
+                                "delegated": delegated_bots,
+                                "reply": reply,
+                                "thinking": thinking,
+                                "model": resp_model,
+                                "dest_hash": resp.dest_hash,
+                                "wire_bytes": resp.wire_bytes,
+                                "chunks_cht2": resp.chunks_rx,
+                                "latency_ms": latency_ms,
+                                "tok_per_sec": tok_per_sec,
+                            });
+                            responder.respond(json_response(StatusCode::OK, out.to_string()));
+                            return;
+                        }
+                        Err(e) => {
+                            warn!(brain = %chosen_brain.callsign, hash = %chosen_brain.hash, error = %e, "AI Brain request failed; attempting failover to next brain if available");
+                            last_err = format!("{} ({}): {e}", chosen_brain.callsign, chosen_brain.hash);
+                        }
                     }
                 }
+                let out = serde_json::json!({
+                    "ok": false,
+                    "error": format!("All active AI Brains failed to respond. Last error: {last_err}"),
+                });
+                responder.respond(json_response(StatusCode::BAD_GATEWAY, out.to_string()));
                 return;
             }
             if let Some((_, query)) = path.split_once('?') {
@@ -2258,8 +2409,8 @@ fn main() -> Result<()> {
         rt.spawn(async move {
             tokio::time::sleep(Duration::from_secs(6)).await;
             loop {
-                let discovered = ghost_tools::discover_ghost_mcp_skills(&client_mcp).await;
-                {
+                if !brains::load_registry().offline_mode {
+                    let discovered = ghost_tools::discover_ghost_mcp_skills(&client_mcp).await;
                     let mut guard = skills_bg.write().await;
                     *guard = discovered;
                 }
@@ -2274,6 +2425,10 @@ fn main() -> Result<()> {
         rt.spawn(async move {
             let mut auto_bridge_tried = false;
             loop {
+                if brains::load_registry().offline_mode {
+                    tokio::time::sleep(Duration::from_secs(10)).await;
+                    continue;
+                }
                 let snap = run_relay_health_probe(&client_probe, &rh_probe, false).await;
                 let reachable = snap.results.iter().filter(|r| r.reachable).count();
                 let peers_now = client_probe.list_peers().await;
