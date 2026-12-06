@@ -181,6 +181,8 @@ pub const GHOST_MAP_HTML: &str = r####"<!DOCTYPE html>
         <option value="offline">🛡️ Offline Grid (0 Clearnet)</option>
       </select>
       <button type="button" id="btn-link" class="btn" onclick="toggleLinkMode()">A→B Link Check</button>
+      <button type="button" id="btn-add-pin" class="btn" onclick="startAddPinOnMap()">＋ Pin LoRa Node</button>
+      <button type="button" class="btn" onclick="exportGhostGeoJson()" title="Copy private GeoJSON for mesh.whattio.me">📤 GeoJSON</button>
       <button type="button" class="btn btn-primary" onclick="refreshMesh()">↻ Refresh Mesh</button>
     </div>
   </header>
@@ -310,11 +312,92 @@ function setBasemap(kind) {
 setBasemap('osmDark');
 
 let nodes = [];
+let savedLocations = [];
 let selectedId = null;
 let activeKind = 'all';
 let linkMode = false;
 let linkA = null;
 let linkB = null;
+let moveNode = null;
+let addingCustomPin = false;
+
+map.on('click', async (ev) => {
+  const lat = Number(ev.latlng.lat.toFixed(5));
+  const lon = Number(ev.latlng.lng.toFixed(5));
+  if (moveNode) {
+    const n = moveNode;
+    moveNode = null;
+    const pinId = n.hash || n.id;
+    const rfKm = n.rf_km != null ? n.rf_km : (n.kind === 'lora' ? 15 : 0);
+    const kindParam = n.kind === 'lora' ? 'spark' : (n.kind === 'npu' ? 'ai' : n.kind);
+    const qs = `id=${encodeURIComponent(pinId)}&label=${encodeURIComponent(n.name)}&kind=${encodeURIComponent(kindParam)}&lat=${lat}&lon=${lon}&rf_km=${rfKm}&region=${encodeURIComponent(n.region || 'Pinned')}&notes=${encodeURIComponent(n.role || '')}`;
+    await fetch('/api/locations/save?' + qs + '&_t=' + Date.now()).catch(() => {});
+    document.getElementById('link-bar').classList.remove('open');
+    await refreshMesh();
+    onNodeClick(n.id);
+    return;
+  }
+  if (addingCustomPin) {
+    addingCustomPin = false;
+    document.getElementById('btn-add-pin').classList.remove('is-active');
+    const name = prompt('LoRa / Ghost node name (e.g. Starwalker GW 01):', 'LoRa-Node-' + (savedLocations.length + 1));
+    if (!name) { document.getElementById('link-bar').classList.remove('open'); return; }
+    const rfStr = prompt('868 MHz RF coverage ring radius in km (0 to hide):', '15');
+    const rfKm = Math.max(0, Number(rfStr || 15) || 0);
+    const slug = name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || ('lora-' + Date.now());
+    const qs = `id=${encodeURIComponent(slug)}&label=${encodeURIComponent(name)}&kind=spark&lat=${lat}&lon=${lon}&rf_km=${rfKm}&region=Private%20LoRa&notes=Heltec%20868MHz%20LoRa`;
+    await fetch('/api/locations/save?' + qs + '&_t=' + Date.now()).catch(() => {});
+    document.getElementById('link-bar').classList.remove('open');
+    await refreshMesh();
+  }
+});
+
+function startMoveOnMap(id) {
+  const n = nodes.find(x => x.id === id);
+  if (!n) return;
+  addingCustomPin = false;
+  moveNode = n;
+  const bar = document.getElementById('link-bar');
+  bar.classList.add('open');
+  bar.innerHTML = `<strong style="color:#5eead4;">📍 MOVE / PIN NODE:</strong> Click anywhere on the map to place <strong>${n.name}</strong> (saved privately to <code>~/.config/bifrost/node_locations.json</code>).`;
+}
+
+function startAddPinOnMap() {
+  moveNode = null;
+  addingCustomPin = !addingCustomPin;
+  document.getElementById('btn-add-pin').classList.toggle('is-active', addingCustomPin);
+  const bar = document.getElementById('link-bar');
+  if (addingCustomPin) {
+    bar.classList.add('open');
+    bar.innerHTML = '<strong style="color:#fcd34d;">＋ PIN NEW LORA NODE:</strong> Click anywhere on the map to drop a private 868 MHz LoRa node (saved locally, 0 cloud upload).';
+  } else {
+    bar.classList.remove('open');
+  }
+}
+
+function exportGhostGeoJson() {
+  const fc = {
+    type: 'FeatureCollection',
+    features: nodes.map(n => ({
+      type: 'Feature',
+      geometry: { type: 'Point', coordinates: [n.lon, n.lat, 20] },
+      properties: {
+        id: n.hash || n.id,
+        name: n.name,
+        protocol: 'rns',
+        role: n.kind === 'relay' ? 'backbone' : (n.kind === 'lora' ? 'gateway' : 'client'),
+        hardware: n.host || 'BIFROST Ghost Node',
+        freqMhz: n.kind === 'lora' ? 868.0 : undefined,
+        sf: n.kind === 'lora' ? 9 : undefined,
+        notes: `${n.region} · ${n.role}`
+      }
+    }))
+  };
+  copyText(JSON.stringify(fc, null, 2));
+  const bar = document.getElementById('link-bar');
+  bar.classList.add('open');
+  bar.innerHTML = `<strong style="color:#5eead4;">📤 COPIED ${fc.features.length} NODES AS GEOJSON:</strong> Paste into <code>mesh.whattio.me</code> → Import / Export to view privately in your browser.`;
+}
 
 function haversineKm(a, b) {
   const R = 6371, dLat = (b.lat-a.lat)*Math.PI/180, dLon = (b.lon-a.lon)*Math.PI/180;
@@ -357,6 +440,17 @@ function renderMap() {
   for (const n of visible) {
     const color = n.kind === 'relay' ? '#14b8a6' : n.kind === 'lora' ? '#f59e0b' : n.kind === 'npu' ? '#a855f7' : '#38bdf8';
     const sel = n.id === selectedId || (linkA && linkA.id === n.id) || (linkB && linkB.id === n.id);
+    if (n.rf_km && n.rf_km > 0) {
+      L.circle([n.lat, n.lon], {
+        radius: n.rf_km * 1000,
+        color,
+        weight: 1.2,
+        dashArray: '5 4',
+        fillColor: color,
+        fillOpacity: 0.08,
+        interactive: false
+      }).addTo(tunnelLayer);
+    }
     const m = L.circleMarker([n.lat, n.lon], {
       radius: n.kind === 'relay' ? 8 : 6.5,
       color: sel ? '#ffffff' : '#0b0f14',
@@ -364,7 +458,7 @@ function renderMap() {
       fillColor: n.online ? color : '#475569',
       fillOpacity: n.online ? 0.95 : 0.7
     }).addTo(nodeLayer);
-    m.bindTooltip(n.name, { permanent: false, direction: 'top', className: 'ghost-label' });
+    m.bindTooltip(n.name + (n.rf_km ? ` (${n.rf_km} km RF)` : ''), { permanent: false, direction: 'top', className: 'ghost-label' });
     m.on('click', () => onNodeClick(n.id));
   }
 }
@@ -418,6 +512,7 @@ function onNodeClick(id) {
   acts.innerHTML = '';
   if (n.uri) acts.innerHTML += `<a class="btn btn-primary" style="text-decoration:none;" href="${n.uri}">OPEN IN BIFROST →</a>`;
   if (n.hash) acts.innerHTML += `<button type="button" class="btn" onclick="copyText('${n.uri || ('bifrost://' + n.hash + '/')}')">COPY URI</button>`;
+  acts.innerHTML += `<button type="button" class="btn" onclick="startMoveOnMap('${n.id}')">📍 MOVE ON MAP</button>`;
 }
 
 function closeInspector() { selectedId = null; document.getElementById('inspector').classList.remove('open'); renderAll(); }
@@ -476,10 +571,24 @@ async function refreshMesh() {
     const d = await r.json();
     const livePeers = d.peers || [];
     const liveRelays = d.relays || [];
-    document.getElementById('relay-status').textContent = `${liveRelays.length} Relay(s) · ${livePeers.length} Peer(s)`;
-    document.getElementById('k-ifac').textContent = d.ifac_active ? 'ON' : 'OFF';
+    savedLocations = d.node_locations || [];
+    const locById = new Map(savedLocations.map(l => [(l.id || '').toLowerCase(), l]));
+    document.getElementById('relay-status').textContent = `${liveRelays.length} Relay(s) · ${livePeers.length} Peer(s) · ${savedLocations.length} Pin(s)`;
+    document.getElementById('k-ifac').textContent = d.ifac_fingerprint ? 'ON' : 'OFF';
 
-    const cloned = BASE_NODES.map(n => ({ ...n, online: false, hops: null }));
+    const cloned = BASE_NODES.map(n => {
+      const ov = locById.get((n.hash || '').toLowerCase()) || locById.get((n.id || '').toLowerCase());
+      return {
+        ...n,
+        name: (ov && ov.label) ? ov.label : n.name,
+        lat: ov ? ov.lat : n.lat,
+        lon: ov ? ov.lon : n.lon,
+        region: (ov && ov.region) ? ov.region : n.region,
+        rf_km: ov ? ov.rf_km : (n.kind === 'lora' ? 12 : 0),
+        online: false,
+        hops: null
+      };
+    });
     for (const n of cloned) {
       if (n.kind === 'relay' && liveRelays.some(rl => n.host.includes(rl) || rl.includes('14295'))) {
         n.online = true; n.hops = 0;
@@ -492,14 +601,33 @@ async function refreshMesh() {
     let extraIdx = 0;
     for (const p of livePeers) {
       if (!cloned.some(n => n.hash === p.hash)) {
+        const ov = locById.get((p.hash || '').toLowerCase());
         const ang = (extraIdx++ * 0.9);
+        const lowAlias = (p.alias || '').toLowerCase();
+        const inferredKind = lowAlias.includes('lora') || lowAlias.includes('esp32') ? 'lora' : (lowAlias.includes('npu') || lowAlias.includes('llm') ? 'npu' : 'vault');
         cloned.push({
-          id: 'dyn-' + p.hash, name: p.alias || ('Peer ' + p.hash.slice(0, 8)),
-          kind: (p.alias || '').toLowerCase().includes('npu') ? 'npu' : 'vault',
-          lat: 25.21 + 0.03 * Math.sin(ang), lon: 55.28 + 0.04 * Math.cos(ang),
-          region: 'Auto-Discovered', host: 'Reticulum Mesh', hash: p.hash,
-          role: 'Live Discovered Reticulum Vault', uri: `bifrost://${p.hash}/`,
-          online: true, hops: p.hops
+          id: 'dyn-' + p.hash, name: (ov && ov.label) ? ov.label : (p.alias || ('Peer ' + p.hash.slice(0, 8))),
+          kind: ov ? (ov.kind === 'spark' ? 'lora' : (ov.kind === 'ai' ? 'npu' : ov.kind)) : inferredKind,
+          lat: ov ? ov.lat : (55.65 + 0.04 * Math.sin(ang)), lon: ov ? ov.lon : (13.02 + 0.05 * Math.cos(ang)),
+          region: (ov && ov.region) ? ov.region : 'Unpinned (Click Move)', host: 'Reticulum Mesh', hash: p.hash,
+          rf_km: ov ? ov.rf_km : (inferredKind === 'lora' ? 15 : 0),
+          role: (ov && ov.notes) ? ov.notes : 'Live Discovered Reticulum Node', uri: `bifrost://${p.hash}/`,
+          online: Boolean(p.active), hops: p.hops
+        });
+      }
+    }
+    // Also plot any purely custom private pinned nodes (e.g. your 4 LoRa nodes / relays)
+    for (const loc of savedLocations) {
+      const k = (loc.id || '').toLowerCase();
+      if (!cloned.some(n => (n.hash || '').toLowerCase() === k || (n.id || '').toLowerCase() === k)) {
+        const mappedKind = loc.kind === 'spark' ? 'lora' : (loc.kind === 'ai' ? 'npu' : (loc.kind === 'relay' ? 'relay' : 'vault'));
+        cloned.push({
+          id: 'pin-' + loc.id, name: loc.label || loc.id, kind: mappedKind,
+          lat: loc.lat, lon: loc.lon, region: loc.region || 'Private Pin',
+          host: loc.id, hash: /^[0-9a-f]{32}$/i.test(loc.id) ? loc.id : '',
+          rf_km: loc.rf_km || 0, role: loc.notes || 'Private Pinned Node',
+          uri: /^[0-9a-f]{32}$/i.test(loc.id) ? `bifrost://${loc.id}/` : '',
+          online: true, hops: 0
         });
       }
     }

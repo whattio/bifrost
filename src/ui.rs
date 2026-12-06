@@ -1685,9 +1685,16 @@ pub const HOME_HTML: &str = r##"<!DOCTYPE html>
                 <div class="mono" style="font-size:9.5px;color:#759685;">0-PORT CRYPTOGRAPHIC TOPOLOGY (CLICK NODE TO FILTER)</div>
               </div>
             </div>
-            <button type="button" class="mono" id="hud-core-links" onclick="setMeshFilter('all')" style="font-size:10px;font-weight:800;color:#bef264;background:rgba(132,204,22,0.14);border:1px solid rgba(132,204,22,0.4);padding:2px 8px;border-radius:999px;cursor:pointer;">0 LIVE · ALL</button>
+            <div style="display:flex;align-items:center;gap:5px;flex-wrap:wrap;">
+              <div style="display:inline-flex;background:rgba(2,8,5,0.9);border:1px solid rgba(56,189,248,0.3);border-radius:999px;padding:2px;gap:2px;">
+                <button type="button" class="mono" id="hud-mode-topo" onclick="setHudMode('topo')" style="font-size:9.5px;font-weight:800;color:#020805;background:#38bdf8;border:none;padding:2px 8px;border-radius:999px;cursor:pointer;">⬡ TOPOLOGY</button>
+                <button type="button" class="mono" id="hud-mode-geo" onclick="setHudMode('geo')" style="font-size:9.5px;font-weight:800;color:#7dd3fc;background:transparent;border:none;padding:2px 8px;border-radius:999px;cursor:pointer;">🌐 GEO MAP</button>
+              </div>
+              <a href="bifrost://home/ghost-map" class="mono" style="text-decoration:none;font-size:9.5px;font-weight:800;color:#5eead4;background:rgba(20,184,166,0.14);border:1px solid rgba(20,184,166,0.42);padding:2px 7px;border-radius:999px;">⛶ FULL MAP</a>
+              <button type="button" class="mono" id="hud-core-links" onclick="setMeshFilter('all')" style="font-size:10px;font-weight:800;color:#bef264;background:rgba(132,204,22,0.14);border:1px solid rgba(132,204,22,0.4);padding:2px 8px;border-radius:999px;cursor:pointer;">0 LIVE · ALL</button>
+            </div>
           </div>
-          <div class="tron-svg-wrap">
+          <div class="tron-svg-wrap" id="hud-topo-wrap">
             <svg viewBox="0 0 500 184" width="100%" style="display:block;height:auto;" aria-label="Reticulum Ironman TRON Mesh Topology">
               <g stroke="rgba(56,189,248,0.08)" stroke-width="1">
                 <line x1="0" y1="46" x2="500" y2="46"/><line x1="0" y1="92" x2="500" y2="92"/><line x1="0" y1="138" x2="500" y2="138"/>
@@ -1747,6 +1754,68 @@ pub const HOME_HTML: &str = r##"<!DOCTYPE html>
                 <text id="svg-cnt-comp" x="315" y="163" text-anchor="end" fill="#bae6fd" font-family="monospace" font-size="11" font-weight="800">0</text>
               </g>
             </svg>
+          </div>
+          <!-- OFFLINE TACTICAL GEO MAP (0 external tiles, private ~/.config/bifrost/node_locations.json) -->
+          <div id="hud-geo-wrap" style="display:none;flex-direction:column;gap:7px;margin-top:6px;">
+            <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;flex-wrap:wrap;">
+              <div style="display:flex;gap:4px;flex-wrap:wrap;">
+                <button type="button" class="btn-sm holo mono" id="geo-z-corridor" onclick="setGeoZoom('corridor')" style="padding:3px 7px;font-size:9.5px;">EU ↔ MENA</button>
+                <button type="button" class="btn-sm holo mono" id="geo-z-nordic" onclick="setGeoZoom('nordic')" style="padding:3px 7px;font-size:9.5px;">SKÅNE / NORDIC</button>
+                <button type="button" class="btn-sm holo mono" id="geo-z-gulf" onclick="setGeoZoom('gulf')" style="padding:3px 7px;font-size:9.5px;">GULF</button>
+                <button type="button" class="btn-sm holo mono" id="geo-z-world" onclick="setGeoZoom('world')" style="padding:3px 7px;font-size:9.5px;">WORLD</button>
+              </div>
+              <div style="display:flex;gap:4px;">
+                <button type="button" class="btn-sm mono" onclick="openPinEditor('', '', 'spark')" style="padding:3px 7px;font-size:9.5px;">＋ PIN NODE</button>
+                <button type="button" class="btn-sm amber mono" onclick="exportPrivateGeoJson()" style="padding:3px 7px;font-size:9.5px;" title="Copy private GeoJSON for mesh.whattio.me">📤 GEOJSON</button>
+              </div>
+            </div>
+            <div class="tron-svg-wrap" style="position:relative;overflow:hidden;border-radius:10px;border:1px solid rgba(56,189,248,0.32);background:radial-gradient(circle at 50% 45%, #071923 0%, #030a0f 100%);">
+              <svg id="hud-geo-svg" viewBox="0 0 500 220" width="100%" style="display:block;height:auto;" aria-label="Offline Tactical Reticulum Geographic Mesh Map"></svg>
+            </div>
+            <div id="hud-geo-footer" class="mono" style="display:flex;justify-content:space-between;align-items:center;gap:8px;font-size:9.5px;color:#759685;flex-wrap:wrap;">
+              <span>0 EXTERNAL TILES · PRIVATE LOCAL PINS (~/.config/bifrost/node_locations.json)</span>
+              <span id="hud-geo-summary" style="color:#7dd3fc;">0 pinned</span>
+            </div>
+          </div>
+
+          <!-- INLINE PRIVATE NODE PIN EDITOR -->
+          <div id="node-pin-editor" style="display:none;margin-top:8px;padding:10px;border-radius:10px;background:rgba(3,12,18,0.96);border:1px solid rgba(56,189,248,0.48);">
+            <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:7px;">
+              <span class="mono" style="font-size:10.5px;font-weight:800;color:#7dd3fc;">📍 PRIVATE NODE LOCATION (LOCAL CHMOD 600 ONLY)</span>
+              <button type="button" onclick="closePinEditor()" style="background:none;border:none;color:#94a3b8;cursor:pointer;font-size:13px;">✕</button>
+            </div>
+            <div style="display:flex;gap:4px;flex-wrap:wrap;margin-bottom:7px;">
+              <button type="button" class="btn-sm holo mono" onclick="applyPinPreset('Skåne Coast',55.720,13.020)" style="padding:2px 6px;font-size:9.5px;">Skåne Coast</button>
+              <button type="button" class="btn-sm holo mono" onclick="applyPinPreset('Skåne South',55.471,13.020)" style="padding:2px 6px;font-size:9.5px;">Skåne South</button>
+              <button type="button" class="btn-sm holo mono" onclick="applyPinPreset('Malmö',55.605,13.003)" style="padding:2px 6px;font-size:9.5px;">Malmö</button>
+              <button type="button" class="btn-sm holo mono" onclick="applyPinPreset('Copenhagen',55.676,12.568)" style="padding:2px 6px;font-size:9.5px;">Copenhagen</button>
+              <button type="button" class="btn-sm holo mono" onclick="applyPinPreset('Gulf Hub',25.089,55.149)" style="padding:2px 6px;font-size:9.5px;">Gulf Hub</button>
+              <button type="button" class="btn-sm holo mono" onclick="applyPinPreset('Field Kit',55.713,13.218)" style="padding:2px 6px;font-size:9.5px;">Field Kit</button>
+            </div>
+            <div style="display:grid;grid-template-columns:1fr 1fr;gap:6px;">
+              <input id="pin-id" class="mono" placeholder="Node hash / ID (e.g. lora-gw-01)" style="background:#02080c;border:1px solid var(--border);color:#fff;border-radius:6px;padding:6px 8px;font-size:11px;outline:none;" />
+              <input id="pin-label" class="mono" placeholder="Display label (e.g. Starwalker GW)" style="background:#02080c;border:1px solid var(--border);color:#fff;border-radius:6px;padding:6px 8px;font-size:11px;outline:none;" />
+              <input id="pin-lat" type="number" step="0.0001" class="mono" placeholder="Latitude (e.g. 55.7200)" style="background:#02080c;border:1px solid var(--border);color:#bef264;border-radius:6px;padding:6px 8px;font-size:11px;outline:none;" />
+              <input id="pin-lon" type="number" step="0.0001" class="mono" placeholder="Longitude (e.g. 13.0200)" style="background:#02080c;border:1px solid var(--border);color:#bef264;border-radius:6px;padding:6px 8px;font-size:11px;outline:none;" />
+              <select id="pin-kind" class="mono" style="background:#02080c;border:1px solid var(--border);color:#e0f2fe;border-radius:6px;padding:6px 8px;font-size:11px;outline:none;">
+                <option value="spark">SPARK / LoRa Radio</option>
+                <option value="ai">AI BRAIN (Ventuno Q NPU)</option>
+                <option value="relay">RETICULUM RELAY</option>
+                <option value="site">0-PORT SITE / VAULT</option>
+                <option value="app">GHOST APP / HOST</option>
+                <option value="workstation">WORKSTATION (YOU)</option>
+              </select>
+              <input id="pin-rf" type="number" step="1" min="0" max="250" class="mono" placeholder="LoRa RF Ring km (e.g. 15)" style="background:#02080c;border:1px solid var(--border);color:#38bdf8;border-radius:6px;padding:6px 8px;font-size:11px;outline:none;" />
+              <input id="pin-region" class="mono" placeholder="Region (e.g. Skåne / Gulf)" style="background:#02080c;border:1px solid var(--border);color:#fff;border-radius:6px;padding:6px 8px;font-size:11px;outline:none;" />
+              <input id="pin-notes" class="mono" placeholder="Notes (e.g. Heltec V4 +28dBm)" style="background:#02080c;border:1px solid var(--border);color:#fff;border-radius:6px;padding:6px 8px;font-size:11px;outline:none;" />
+            </div>
+            <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;margin-top:8px;">
+              <div id="pin-msg" class="mono" style="font-size:10px;color:#7dd3fc;"></div>
+              <div style="display:flex;gap:5px;">
+                <button type="button" class="btn-sm mono" id="pin-del-btn" onclick="deletePrivatePin()" style="border-color:rgba(248,113,113,0.45);color:#fca5a5;">REMOVE</button>
+                <button type="button" class="btn-sm mono" onclick="savePrivatePin()">✓ SAVE PIN</button>
+              </div>
+            </div>
           </div>
           <div class="hud-grid">
             <div class="hud-tile active" id="tile-all" onclick="setMeshFilter('all')" style="border-color:rgba(132,204,22,0.45);">
@@ -2128,6 +2197,10 @@ let llmHash = '7c59bece4ec5f6e0dd1a063eca029b30';
 let llmModel = 'qwen3-4b-npu';
 let savedContacts = [];
 let latestPeers = [];
+let latestNodeLocations = [];
+let latestRelaysList = [];
+let hudViewMode = 'topo';
+let geoZoomKey = 'corridor';
 let latestSituation = null;
 let latestRelayHealth = [];
 let latestBridges = [];
@@ -4742,6 +4815,9 @@ async function refreshPeers() {
 
     const peers = d.peers || [];
     latestPeers = peers;
+    latestNodeLocations = d.node_locations || [];
+    latestRelaysList = d.relays || [];
+    if (hudViewMode === 'geo') renderHudGeoMap();
     renderContactsList();
     renderDock(latestBookmarks, peers);
 
@@ -4872,9 +4948,12 @@ async function refreshPeers() {
         '7c59bece4ec5f6e0dd1a063eca029b30': { label: 'Ventuno-TWO · Qwen3-4B 40 TOPS NPU', kind: 'npu' },
       }[p.hash];
       const saved = findContactByHash(p.hash);
+      const pinLoc = (latestNodeLocations || []).find(l => (l.id || '').toLowerCase() === (p.hash || '').toLowerCase());
       const title = saved ? `${saved.label} (@${saved.petname})` : (known ? known.label : p.alias);
       const kind = known ? known.kind : 'other';
-      const saveBtn = `<button class="btn-sm holo mono" onclick="closeDrawer(); openContacts('${escHtml(p.hash)}', '${escHtml(known ? known.label : p.alias)}')">${saved ? '✎ EDIT CONTACT' : '＋ SAVE CONTACT'}</button>`;
+      const peerCat = classifyPeer(p);
+      const pinBtn = `<button class="btn-sm holo mono" onclick="openPinEditor('${escHtml(p.hash)}', '${escHtml(known ? known.label : p.alias)}', '${escHtml(peerCat)}')">${pinLoc ? '📍 ' + escHtml(pinLoc.region || (pinLoc.lat.toFixed(1) + ',' + pinLoc.lon.toFixed(1))) : '📍 PIN MAP'}</button>`;
+      const saveBtn = `<button class="btn-sm holo mono" onclick="closeDrawer(); openContacts('${escHtml(p.hash)}', '${escHtml(known ? known.label : p.alias)}')">${saved ? '✎ EDIT CONTACT' : '＋ SAVE CONTACT'}</button> ${pinBtn}`;
       let actions = '';
       if (kind === 'npu') {
         actions = `<button class="btn-sm mono" onclick="closeDrawer(); document.getElementById('omni-input').focus();">✦ CHAT IN OMNIBOX</button> ${saveBtn}`;
@@ -4942,6 +5021,263 @@ async function probeJson() {
   } catch (e) {
     out.textContent = `Error: ${e}`;
   }
+}
+
+// ── OFFLINE TACTICAL VECTOR GEO MAP (0 external tile requests) ────────────────
+const GEO_ZOOMS = {
+  corridor: { lonMin: -10, lonMax: 66, latMin: 18, latMax: 66 },
+  nordic:   { lonMin: 4,   lonMax: 24, latMin: 53.5, latMax: 63.5 },
+  gulf:     { lonMin: 48,  lonMax: 60, latMin: 22.0, latMax: 28.0 },
+  world:    { lonMin: -165, lonMax: 175, latMin: -52, latMax: 76 },
+};
+// Simplified low-poly coastline polylines (lon,lat pairs) — 100% offline embedded
+const GEO_COASTS = [
+  // Scandinavia & Baltics
+  [[5,59],[6,62],[10,64],[14,67],[19,70],[28,71],[31,69],[28,66],[24,65],[21,63],[21,60],[25,60],[28,60],[24,59],[21,57],[20,55],[15,54],[10,54],[8,56],[10,58],[12,56],[14,55.4],[16,56],[18,59],[18,62],[20,64],[14,59],[11,59],[8,58],[5,59]],
+  // Denmark Jutland + Zealand
+  [[8.1,55.5],[8.6,57.1],[10.6,57.7],[10.9,56.3],[10.0,55.0],[8.5,54.9],[8.1,55.5]],
+  [[11.1,55.7],[12.6,56.1],[12.5,55.3],[11.5,55.2],[11.1,55.7]],
+  // UK & Ireland
+  [[-5.5,50.1],[-3,51.4],[-5,54.5],[-5.5,58.5],[-2,58.6],[-1.5,55.5],[1.7,52.5],[1.4,51.1],[-2,50.6],[-5.5,50.1]],
+  [[-10,51.5],[-9.5,54.3],[-6,55.2],[-6,52.2],[-10,51.5]],
+  // Western & Southern Europe
+  [[-9,37],[-9,43],[-2,43.4],[-4.5,48.4],[2,51],[5,53.3],[9,54],[14,54],[20,55],[29,46],[28,41],[24,38],[22,36.5],[19,40],[14,45.5],[16,41],[15,38],[12,41.8],[9,44.4],[5,43.3],[3,42],[0,38.5],[-5.5,36],[-9,37]],
+  // Turkey & Levant
+  [[26,40],[36,42],[41,41],[44,39],[36,36.8],[35.5,33],[34.5,31.3],[32.5,31.2],[34,36],[27,36.8],[26,40]],
+  // Arabian Peninsula & Persian Gulf
+  [[34.8,29.5],[39,21.5],[43.3,12.6],[52,15.5],[59.8,22.5],[56.3,26.2],[55.1,25.1],[54.3,24.4],[51.5,24.2],[51.5,26.1],[50.1,26.3],[48.2,29.9],[49.8,30.0],[52,27.5],[56.5,27.1],[61,25.2],[66,25.0]],
+  // North & East Africa
+  [[-17,15],[-13,28],[-6,35.8],[10.5,37],[11.5,33],[20,32.5],[32.5,31.2],[34.5,27.5],[43.2,11.6],[51,11.5],[41,-2],[35,-24],[20,-34.8],[15,-26],[9,-4],[2,6],[-8,4.5],[-17,15]],
+  // Eurasia & Asia (world overview)
+  [[31,69],[60,70],[105,76],[140,73],[170,66],[160,55],[140,52],[130,42],[122,37],[121,31],[114,22],[108,16],[103,1.3],[98,16],[88,22],[80,8],[72,20],[66,25]],
+  // North America
+  [[-165,65],[-140,70],[-95,69],[-65,60],[-55,47],[-70,42],[-81,25],[-97,26],[-87,21],[-78,9],[-92,15],[-110,24],[-124,42],[-135,58],[-165,65]],
+  // South America
+  [[-78,9],[-62,10],[-50,0],[-35,-6],[-40,-22],[-58,-38],[-68,-55],[-74,-45],[-71,-18],[-81,-5],[-78,9]],
+  // Australia
+  [[114,-22],[130,-12],[142,-11],[153,-28],[148,-38],[135,-34],[115,-34],[114,-22]],
+];
+
+function setHudMode(mode) {
+  hudViewMode = mode === 'geo' ? 'geo' : 'topo';
+  const topoWrap = document.getElementById('hud-topo-wrap');
+  const geoWrap = document.getElementById('hud-geo-wrap');
+  const btnT = document.getElementById('hud-mode-topo');
+  const btnG = document.getElementById('hud-mode-geo');
+  if (topoWrap) topoWrap.style.display = hudViewMode === 'topo' ? '' : 'none';
+  if (geoWrap) geoWrap.style.display = hudViewMode === 'geo' ? 'flex' : 'none';
+  if (btnT) {
+    btnT.style.background = hudViewMode === 'topo' ? '#38bdf8' : 'transparent';
+    btnT.style.color = hudViewMode === 'topo' ? '#020805' : '#7dd3fc';
+  }
+  if (btnG) {
+    btnG.style.background = hudViewMode === 'geo' ? '#38bdf8' : 'transparent';
+    btnG.style.color = hudViewMode === 'geo' ? '#020805' : '#7dd3fc';
+  }
+  if (hudViewMode === 'geo') renderHudGeoMap();
+}
+
+function setGeoZoom(z) {
+  geoZoomKey = GEO_ZOOMS[z] ? z : 'corridor';
+  ['corridor', 'nordic', 'gulf', 'world'].forEach(k => {
+    const el = document.getElementById('geo-z-' + k);
+    if (el) el.style.borderColor = k === geoZoomKey ? '#bef264' : '';
+  });
+  renderHudGeoMap();
+}
+
+function renderHudGeoMap() {
+  const svg = document.getElementById('hud-geo-svg');
+  if (!svg) return;
+  const W = 500, H = 220;
+  const box = GEO_ZOOMS[geoZoomKey] || GEO_ZOOMS.corridor;
+  const projX = (lon) => ((lon - box.lonMin) / (box.lonMax - box.lonMin)) * W;
+  const projY = (lat) => ((box.latMax - lat) / (box.latMax - box.latMin)) * H;
+
+  let html = '';
+  // Subtle lat/lon tactical grid
+  const step = geoZoomKey === 'world' ? 30 : (geoZoomKey === 'corridor' ? 10 : 2);
+  html += '<g stroke="rgba(56,189,248,0.08)" stroke-width="0.8">';
+  for (let lo = Math.ceil(box.lonMin / step) * step; lo <= box.lonMax; lo += step) {
+    const x = projX(lo).toFixed(1);
+    html += `<line x1="${x}" y1="0" x2="${x}" y2="${H}"/>`;
+  }
+  for (let la = Math.ceil(box.latMin / step) * step; la <= box.latMax; la += step) {
+    const y = projY(la).toFixed(1);
+    html += `<line x1="0" y1="${y}" x2="${W}" y2="${y}"/>`;
+  }
+  html += '</g>';
+
+  // Embedded offline coastlines
+  html += '<g fill="rgba(20,184,166,0.08)" stroke="rgba(56,189,248,0.28)" stroke-width="1">';
+  for (const poly of GEO_COASTS) {
+    const pts = poly.map(([lo, la]) => `${projX(lo).toFixed(1)},${projY(la).toFixed(1)}`).join(' ');
+    html += `<polyline points="${pts}"/>`;
+  }
+  html += '</g>';
+
+  // HUD corner brackets
+  html += '<path d="M8 18V8h12M492 18V8h-12M8 202v10h12M492 202v10h-12" stroke="#38bdf8" stroke-width="1.3" fill="none" opacity="0.6"/>';
+
+  // Match pinned locations with live peer state
+  const peerByHash = new Map((latestPeers || []).map(p => [(p.hash || '').toLowerCase(), p]));
+  const relayOk = new Set((latestRelayHealth || []).filter(r => r.reachable).map(r => r.addr));
+  const plotted = (latestNodeLocations || []).map(loc => {
+    const key = (loc.id || '').toLowerCase();
+    const peer = peerByHash.get(key);
+    const isRelay = loc.kind === 'relay' || (latestRelaysList || []).includes(loc.id);
+    const online = peer ? Boolean(peer.active) : (isRelay ? relayOk.has(loc.id) : true);
+    const x = projX(loc.lon);
+    const y = projY(loc.lat);
+    return { ...loc, peer, isRelay, online, x, y };
+  });
+
+  // Draw curved encrypted Reticulum arcs from relays (or first hub) to all other pinned nodes
+  const hubs = plotted.filter(n => n.isRelay || n.kind === 'ai');
+  const anchor = hubs[0] || plotted[0];
+  if (anchor && plotted.length > 1) {
+    html += '<g fill="none">';
+    for (const n of plotted) {
+      if (n.id === anchor.id) continue;
+      const mx = (anchor.x + n.x) / 2;
+      const my = (anchor.y + n.y) / 2 - Math.min(34, Math.hypot(n.x - anchor.x, n.y - anchor.y) * 0.2);
+      const col = n.online ? '#14b8a6' : '#475569';
+      html += `<path d="M ${anchor.x.toFixed(1)} ${anchor.y.toFixed(1)} Q ${mx.toFixed(1)} ${my.toFixed(1)} ${n.x.toFixed(1)} ${n.y.toFixed(1)}" stroke="${col}" stroke-width="${n.online ? 1.5 : 1}" stroke-dasharray="4 3" opacity="${n.online ? 0.78 : 0.35}"/>`;
+    }
+    html += '</g>';
+  }
+
+  // Draw optional 868 MHz LoRa RF range rings + live pins
+  const kindColors = { spark: '#38bdf8', ai: '#c084fc', relay: '#14b8a6', site: '#10b981', app: '#f59e0b', workstation: '#bef264' };
+  for (const n of plotted) {
+    const col = kindColors[n.kind] || '#38bdf8';
+    if (n.rf_km && n.rf_km > 0) {
+      const degLat = n.rf_km / 111.0;
+      const rPx = Math.max(8, Math.min(90, (degLat / (box.latMax - box.latMin)) * H));
+      html += `<circle cx="${n.x.toFixed(1)}" cy="${n.y.toFixed(1)}" r="${rPx.toFixed(1)}" fill="${col}" fill-opacity="0.09" stroke="${col}" stroke-width="1" stroke-dasharray="3 2" opacity="0.7"/>`;
+    }
+    const lbl = (n.label || n.id.slice(0, 10)).slice(0, 18);
+    const clickAttr = n.peer
+      ? `onclick="window.location.href='bifrost://${escHtml(n.peer.hash)}/'"`
+      : `onclick="openPinEditor('${escHtml(n.id)}','${escHtml(n.label || n.id)}','${escHtml(n.kind)}')"`;
+    html += `<g style="cursor:pointer;" ${clickAttr}>
+      <circle cx="${n.x.toFixed(1)}" cy="${n.y.toFixed(1)}" r="${n.online ? 9 : 6}" fill="${col}" fill-opacity="${n.online ? 0.22 : 0.1}"/>
+      <circle cx="${n.x.toFixed(1)}" cy="${n.y.toFixed(1)}" r="${n.isRelay ? 5.2 : 4.2}" fill="${n.online ? col : '#64748b'}" stroke="#02080c" stroke-width="1.4"/>
+      <text x="${(n.x + 7).toFixed(1)}" y="${(n.y + 3).toFixed(1)}" fill="#e2f8ff" font-family="monospace" font-size="8.5" font-weight="700">${escHtml(lbl)}</text>
+    </g>`;
+  }
+
+  if (!plotted.length) {
+    html += `<text x="250" y="106" text-anchor="middle" fill="#7dd3fc" font-family="monospace" font-size="10.5" font-weight="700">NO PRIVATE NODES PINNED YET</text>
+      <text x="250" y="124" text-anchor="middle" fill="#759685" font-family="monospace" font-size="9">Click 📍 PIN MAP on any node card below or ＋ PIN NODE above</text>`;
+  }
+
+  svg.innerHTML = html;
+  const unpinned = (latestPeers || []).filter(p => !(latestNodeLocations || []).some(l => (l.id || '').toLowerCase() === (p.hash || '').toLowerCase())).length;
+  const sum = document.getElementById('hud-geo-summary');
+  if (sum) sum.textContent = `${plotted.length} pinned · ${unpinned} unpinned`;
+}
+
+function openPinEditor(id, label, kind) {
+  const box = document.getElementById('node-pin-editor');
+  if (!box) return;
+  const existing = (latestNodeLocations || []).find(l => (l.id || '').toLowerCase() === (id || '').toLowerCase());
+  document.getElementById('pin-id').value = existing ? existing.id : (id || '');
+  document.getElementById('pin-label').value = existing ? existing.label : (label || '');
+  document.getElementById('pin-kind').value = existing ? existing.kind : (kind || 'spark');
+  document.getElementById('pin-lat').value = existing ? existing.lat : '';
+  document.getElementById('pin-lon').value = existing ? existing.lon : '';
+  document.getElementById('pin-rf').value = existing ? existing.rf_km : (kind === 'spark' ? 15 : 0);
+  document.getElementById('pin-region').value = existing ? existing.region : '';
+  document.getElementById('pin-notes').value = existing ? existing.notes : '';
+  const delBtn = document.getElementById('pin-del-btn');
+  if (delBtn) delBtn.style.display = existing ? '' : 'none';
+  document.getElementById('pin-msg').textContent = '';
+  box.style.display = 'block';
+  box.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+}
+
+function closePinEditor() {
+  const box = document.getElementById('node-pin-editor');
+  if (box) box.style.display = 'none';
+}
+
+function applyPinPreset(region, lat, lon) {
+  document.getElementById('pin-region').value = region;
+  document.getElementById('pin-lat').value = lat;
+  document.getElementById('pin-lon').value = lon;
+}
+
+async function savePrivatePin() {
+  const msg = document.getElementById('pin-msg');
+  const id = (document.getElementById('pin-id').value || '').trim();
+  const label = (document.getElementById('pin-label').value || '').trim();
+  const kind = document.getElementById('pin-kind').value || 'spark';
+  const lat = document.getElementById('pin-lat').value;
+  const lon = document.getElementById('pin-lon').value;
+  const rf = document.getElementById('pin-rf').value || '0';
+  const region = (document.getElementById('pin-region').value || '').trim();
+  const notes = (document.getElementById('pin-notes').value || '').trim();
+  if (!id || lat === '' || lon === '') {
+    if (msg) { msg.style.color = '#fca5a5'; msg.textContent = 'Enter Node ID, Lat, and Lon (or click a preset).'; }
+    return;
+  }
+  const qs = `id=${encodeURIComponent(id)}&label=${encodeURIComponent(label)}&kind=${encodeURIComponent(kind)}&lat=${encodeURIComponent(lat)}&lon=${encodeURIComponent(lon)}&rf_km=${encodeURIComponent(rf)}&region=${encodeURIComponent(region)}&notes=${encodeURIComponent(notes)}`;
+  try {
+    const r = await fetch(`/api/locations/save?${qs}&_t=${Date.now()}`);
+    const d = await r.json();
+    if (!d.ok) { if (msg) { msg.style.color = '#fca5a5'; msg.textContent = d.error || 'Save failed'; } return; }
+    latestNodeLocations = d.node_locations || [];
+    closePinEditor();
+    setHudMode('geo');
+    refreshPeers();
+  } catch (e) {
+    if (msg) { msg.style.color = '#fca5a5'; msg.textContent = String(e); }
+  }
+}
+
+async function deletePrivatePin() {
+  const id = (document.getElementById('pin-id').value || '').trim();
+  if (!id) return;
+  try {
+    const r = await fetch(`/api/locations/delete?id=${encodeURIComponent(id)}&_t=${Date.now()}`);
+    const d = await r.json();
+    if (d.ok) {
+      latestNodeLocations = d.node_locations || [];
+      closePinEditor();
+      renderHudGeoMap();
+      refreshPeers();
+    }
+  } catch (_) {}
+}
+
+function exportPrivateGeoJson() {
+  const fc = {
+    type: 'FeatureCollection',
+    features: (latestNodeLocations || []).map(n => ({
+      type: 'Feature',
+      geometry: { type: 'Point', coordinates: [n.lon, n.lat, 20] },
+      properties: {
+        id: n.id,
+        name: n.label || n.id,
+        protocol: 'rns',
+        role: n.kind === 'relay' ? 'backbone' : (n.kind === 'spark' ? 'gateway' : 'client'),
+        hardware: n.notes || 'BIFROST Ghost Node',
+        freqMhz: n.rf_km > 0 ? 868.0 : undefined,
+        sf: n.rf_km > 0 ? 9 : undefined,
+        notes: `${n.region || 'Private'} · ${n.notes || ''}`.trim()
+      }
+    }))
+  };
+  const json = JSON.stringify(fc, null, 2);
+  if (navigator.clipboard && navigator.clipboard.writeText) {
+    navigator.clipboard.writeText(json).catch(() => {});
+  } else {
+    const ta = document.createElement('textarea'); ta.value = json; document.body.appendChild(ta); ta.select();
+    try { document.execCommand('copy'); } catch (_) {} ta.remove();
+  }
+  const sum = document.getElementById('hud-geo-summary');
+  if (sum) sum.textContent = `Copied ${fc.features.length} private node(s) as GeoJSON (paste in mesh.whattio.me)!`;
 }
 
 selectAgent('bifrost', false);

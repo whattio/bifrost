@@ -18,6 +18,7 @@ mod ghost_map_ui;
 mod ghost_tools;
 mod knowledge;
 mod lan_scout;
+mod node_locations;
 mod pairing;
 mod sandbox;
 mod ui;
@@ -1080,6 +1081,7 @@ fn spawn_mesh_handler(
                     "cache_bytes": cstats.bytes,
                     "bookmarks": bookmarks,
                     "knowledge": knowledge::list_catalog(),
+                    "node_locations": node_locations::load_locations(),
                     "peers": peers,
                 });
                 responder.respond(json_response(StatusCode::OK, payload.to_string()));
@@ -1125,6 +1127,66 @@ fn spawn_mesh_handler(
                             serde_json::json!({ "ok": true, "knowledge": cat }).to_string(),
                         ));
                     }
+                    Err(e) => responder.respond(json_response(
+                        StatusCode::BAD_REQUEST,
+                        serde_json::json!({ "ok": false, "error": e }).to_string(),
+                    )),
+                }
+                return;
+            }
+            if path == "/api/locations/list" || path.starts_with("/api/locations/list?") {
+                let locs = node_locations::load_locations();
+                responder.respond(json_response(
+                    StatusCode::OK,
+                    serde_json::json!({ "ok": true, "node_locations": locs }).to_string(),
+                ));
+                return;
+            }
+            if path == "/api/locations/save" || path.starts_with("/api/locations/save?") {
+                let q = path.split_once('?').map(|(_, q)| q).unwrap_or("");
+                let id = parse_query_param(q, "id").unwrap_or_default();
+                let label = parse_query_param(q, "label").unwrap_or_default();
+                let kind = parse_query_param(q, "kind").unwrap_or_else(|| "spark".to_string());
+                let region = parse_query_param(q, "region").unwrap_or_default();
+                let notes = parse_query_param(q, "notes").unwrap_or_default();
+                let lat: f64 = parse_query_param(q, "lat")
+                    .and_then(|v| v.parse().ok())
+                    .unwrap_or(f64::NAN);
+                let lon: f64 = parse_query_param(q, "lon")
+                    .and_then(|v| v.parse().ok())
+                    .unwrap_or(f64::NAN);
+                let rf_km: f64 = parse_query_param(q, "rf_km")
+                    .and_then(|v| v.parse().ok())
+                    .unwrap_or(0.0);
+                match node_locations::upsert_location(node_locations::NodeLocation {
+                    id,
+                    label,
+                    kind,
+                    region,
+                    lat,
+                    lon,
+                    rf_km,
+                    notes,
+                }) {
+                    Ok(locs) => responder.respond(json_response(
+                        StatusCode::OK,
+                        serde_json::json!({ "ok": true, "node_locations": locs }).to_string(),
+                    )),
+                    Err(e) => responder.respond(json_response(
+                        StatusCode::BAD_REQUEST,
+                        serde_json::json!({ "ok": false, "error": e }).to_string(),
+                    )),
+                }
+                return;
+            }
+            if path == "/api/locations/delete" || path.starts_with("/api/locations/delete?") {
+                let q = path.split_once('?').map(|(_, q)| q).unwrap_or("");
+                let id = parse_query_param(q, "id").unwrap_or_default();
+                match node_locations::delete_location(&id) {
+                    Ok(locs) => responder.respond(json_response(
+                        StatusCode::OK,
+                        serde_json::json!({ "ok": true, "node_locations": locs }).to_string(),
+                    )),
                     Err(e) => responder.respond(json_response(
                         StatusCode::BAD_REQUEST,
                         serde_json::json!({ "ok": false, "error": e }).to_string(),
